@@ -1,36 +1,53 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Tinder Profile Search frontend
 
-## Getting Started
+This directory contains the Next.js App Router interface for starting a profile search and polling its asynchronous result.
 
-First, run the development server:
+## User flow
+
+- `/` shows a form for name, age, location, and a public photo URL.
+- Submitting the form calls `POST http://localhost:3000/api/v1/search`.
+- A successful response redirects to `/results/:jobId`.
+- The results route polls `GET http://localhost:3000/api/v1/:jobId` every five seconds.
+- Completed jobs show fuzzy name matches and Pinecone image matches.
+
+The age field is required by the form but is not part of the backend validation schema or search logic. The photo is not uploaded by the browser; the form sends its URL.
+
+## Local development
+
+The backend currently owns port `3000`, so run the frontend on `3001`:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+pnpm install --frozen-lockfile
+pnpm dev -- --port 3001
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open `http://localhost:3001`. A configured backend must be running at `http://localhost:3000` for searches and result polling to work.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Commands
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+pnpm dev -- --port 3001
+pnpm build
+pnpm lint
+pnpm start -- --port 3001
+```
 
-## Learn More
+## Structure
 
-To learn more about Next.js, take a look at the following resources:
+```text
+src/
+├── app/
+│   ├── page.tsx                 Search page
+│   └── results/[id]/page.tsx    Polling and result rendering
+├── components/
+│   ├── search/SearchForm.tsx
+│   ├── results/                 Job, name-match, and image-match cards
+│   └── ui/                      Local shadcn-style primitives
+└── lib/utils.ts
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Hosting notes
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+The API origin is duplicated and hardcoded to `http://localhost:3000` in the search form and results page. It must become a single validated environment-backed configuration before hosting. The public site also needs an access-control decision because the backend currently has no authentication.
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+See [../docs/hosting-readiness.md](../docs/hosting-readiness.md) for the complete pre-deployment assessment.

@@ -1,240 +1,136 @@
-# Tinder API Reverse Engineering Project
+# Tinder Profile Search
 
-## Project Overview
+Tinder Profile Search is a prototype for finding profiles by name and photo similarity within a geographic area. A user supplies a name, an age, a location, and a public photo URL. The system creates an asynchronous search job, reuses recently indexed location data when possible, and otherwise retrieves profiles through Tinder's private API before returning text and image matches.
 
-This project provides a backend service that reverse engineers Tinder's API to allow users to:
+> [!WARNING]
+> This repository is not ready for public hosting. It has no user authentication or authorization, permissive CORS, in-process background work, hardcoded local API URLs, and no retention or deletion controls for personal data. It also depends on a manually acquired Tinder token and private API behavior that may change without notice. See [Hosting readiness](docs/hosting-readiness.md) before any deployment work.
 
-1. Fuzzy match names from scraped Tinder profiles
-2. Match images of scraped profiles with a provided image using vector embeddings. We are using Pinecone for vector storage and an open source model hosted on Replicate for generating image embeddings.
-3. Index/scrape locations on demand, with a 7-day caching mechanism
-4. Care has been taken to avoid storing multiple entries for the same profile, even if they are scraped from different locations. This is done by using Tinder's id for each profile as an unique identifier.
+## What the product does
 
-The system works by using an authenticated Tinder token to access profiles. So users will have to manually provide their own token from their tinder network requests. The token is present in the `X-Auth-Token` header of requests made to Tinder's API.
+1. The frontend sends a name, location, and photo URL to the backend and receives a job ID.
+2. The backend geocodes the location with Mapbox.
+3. It reuses an indexed location if one was updated within seven days and is less than 100 km away.
+4. Otherwise, it changes the authenticated Tinder account's location, retrieves recommended profiles, stores their metadata and photos, generates CLIP embeddings, and indexes the embeddings.
+5. It searches profiles from the selected location with Fuse.js name matching and returns the five closest Pinecone image matches.
+6. The results page polls the job every five seconds until it completes or fails.
 
-## Current Architecture
+The age field shown in the UI is currently not used by the backend. A new-location indexing run also randomly likes or passes each retrieved profile, so it changes the state of the Tinder account.
 
-### Technology Stack
+## Repository map
 
-- **Backend**: Node.js with Express.js
-- **Database**: PostgreSQL with Prisma ORM
-- **Vector Database**: Pinecone for storing and querying image embeddings
-- **Storage**: Cloudflare R2 (S3-compatible) for storing profile images
-- **External Services**:
-  - Replicate for generating image embeddings
-  - Mapbox for geocoding locations
-  - Tinder API for scraping profiles
-
-### System Architecture Diagram
-
-![system arch](image.png)
-
-### Component Breakdown
-
-1. **API Layer**:
-
-   - Express server handling HTTP requests
-   - Simple routing for job search endpoints
-
-2. **Controllers**:
-
-   - Handles request validation
-   - Orchestrates the workflow between services
-   - Manages location indexing and profile searching
-
-3. **Services**:
-
-   - `tinder.ts`: Makes authenticated requests to Tinder's API
-   - `embedding.ts`: Interfaces with Replicate API for image embeddings
-   - `pinecone.ts`: Manages vector database operations
-   - `object-storage.ts`: Handles image storage in Cloudflare R2
-   - `job.service.ts`: Coordinates the job search process, the real async fn
-
-4. **Repositories**:
-
-   - Database access layer for profiles, locations, and embeddings
-
-5. **Utilities** (`lib/utils.ts`):
-   - Helper functions for geolocation, distance calculation, and fuzzy search
-
-## Setup Instructions
-
-### Installation Steps
-
-1. Clone the repository
-
-   ```bash
-   git clone <repository-url> .
-   ```
-
-2. Install dependencies
-
-   ```bash
-   npm install
-   # or
-   pnpm install
-   ```
-
-3. Configure environment variables by copying the example file
-
-   ```bash
-   cp .env.example .env
-   ```
-
-4. Fill in the environment variables in `.env` file:
-
-   ```
-   PORT=3000
-   DATABASE_URL=postgresql://user:password@localhost:5432/mydb
-   TINDER_AUTH_TOKEN=<your-tinder-auth-token>
-   MAPBOX_ACCESS_TOKEN=<your-mapbox-access-token>
-   CLOUDFLARE_ACCOUNT_ID=<your-cloudflare-account-id>
-   CLOUDFLARE_ACCESS_KEY_ID=<your-cloudflare-access-key>
-   CLOUDFLARE_SECRET_ACCESS_KEY=<your-cloudflare-secret-key>
-   CLOUDFLARE_PUBLIC_URL=<your-cloudflare-public-url>
-   PINECONE_API_KEY=<your-pinecone-api-key>
-   REPLICATE_API_TOKEN=<your-replicate-token>
-   ```
-
-5. Convert the output to dist instead of src in schema.prisma file
-
-6. Transpile the TypeScript code to JavaScript
-
-   ```bash
-   tsc -b
-   ```
-
-7. Run the local Postgresql db using docker compose
-
-```bash
-docker-compose up -d
+```text
+.
+├── backend/                 Express API and asynchronous indexing/search workflow
+│   ├── prisma/              PostgreSQL schema
+│   └── src/
+│       ├── controllers/     HTTP request handling
+│       ├── repository/      Prisma data access
+│       ├── services/        Tinder, R2, Replicate, Pinecone, and job orchestration
+│       └── types/           Runtime input schema and TypeScript types
+├── frontend/                Next.js App Router interface
+├── docs/                    Architecture and hosting notes
+└── image.png                Original architecture sketch
 ```
 
-8. Initialize the database with Prisma
+More detail:
 
-   ```bash
-   npx prisma db push
-   ```
+- [Architecture and data flow](docs/architecture.md)
+- [Backend setup and API](backend/README.md)
+- [Frontend setup and behavior](frontend/README.md)
+- [Hosting readiness](docs/hosting-readiness.md)
 
-9. Start the server
-   ```bash
-   node dist/index.js
-   ```
+## Technology
 
-### Obtaining API Keys
+- Next.js 15, React 19, TypeScript, and Tailwind CSS 4
+- Express 5 and Zod
+- PostgreSQL and Prisma
+- Pinecone for 768-dimensional image vectors
+- Cloudflare R2 for copied profile photos
+- Replicate's CLIP feature model for image embeddings
+- Mapbox geocoding
+- Tinder's private web API
 
-- **Tinder Auth Token**: Need to extract this from your browser after logging into Tinder. It will be available as 'X-Auth-Token' in network requests.
+## Local setup
 
-## Functional Documentation
+The repository has separate pnpm projects and no root package scripts. The existing lockfiles should be treated as authoritative.
 
-### Core Workflow
+### 1. Start PostgreSQL
 
-1. **Profile Search Request**:
+```bash
+cd backend
+docker compose up -d db
+```
 
-   - User submits a name, location, and image url
-   - System validates input and generates a jobId which it then returns to the user
-   - The jobId is used to track the status of the search. New jobs for scraping typically takes 5-10mins to complete, while searching for existing profiles is almost instantaneous.
+The compose file exposes PostgreSQL on `localhost:5432` with development-only credentials.
 
-2. **Location Check and Processing**:
+### 2. Configure and build the backend
 
-   - Geocode location name to coordinates
-   - Check if location was recently indexed (within 7 days)
-   - If not indexed, change Tinder location and scrape profiles.
+```bash
+cd backend
+cp .env.example .env
+pnpm install --frozen-lockfile
+pnpm exec prisma generate
+pnpm exec prisma db push
+pnpm exec tsc
+node dist/index.js
+```
 
-3. **Profile Retrieval and Storage**:
+Fill every external-service value in `backend/.env` before starting the API. The backend currently listens on port `3000`; although `PORT` appears in the example environment file, the source does not read it.
 
-   - When indexing a location, fetch profiles from Tinder
-   - Download and store images in Cloudflare R2
-   - Generate and store embeddings for each profile image
-   - Store profile (and image) metadata in PostgreSQL as well as the vector database (Pinecone)
+The Pinecone index named `face-embeddings` and the R2 bucket named `faces` must already exist. See [backend/README.md](backend/README.md) for their expected configuration.
 
-4. **Search**:
-   - Fuzzy text search using the name against indexed profiles
-   - Vector similarity search using image embedding
-   - Return combined results
+### 3. Start the frontend on a different port
 
-## Challenges Faced
+```bash
+cd frontend
+pnpm install --frozen-lockfile
+pnpm dev -- --port 3001
+```
 
-### Technical Challenges
+Open `http://localhost:3001`. Port `3001` is required locally because the frontend currently calls the API at `http://localhost:3000` and both applications otherwise default to port `3000`.
 
-1. **Tinder API Reverse Engineering**:
+## Environment variables
 
-   - I am new to reverse engineering APIs, so this was a learning experience for me.
-   - Finding correct endpoints was tricky, especially for changing locations. Had to find it out with a vpn and a lot of trial and error.
-   - Figuring out the x-auth-token was not hard but I still don't understand how often it expires.
+All backend secrets belong in `backend/.env`, which is ignored by Git.
 
-2. **Rate Limiting**:
+| Variable | Purpose | Current behavior |
+| --- | --- | --- |
+| `DATABASE_URL` | PostgreSQL connection string | Required by Prisma |
+| `TINDER_AUTH_TOKEN` | Tinder `X-Auth-Token` value | Required for location changes and profile retrieval |
+| `MAPBOX_ACCESS_TOKEN` | Forward geocoding | Required for every search |
+| `CLOUDFLARE_ACCOUNT_ID` | R2 endpoint construction | Required when indexing a new location |
+| `CLOUDFLARE_ACCESS_KEY_ID` | R2 access | Required when indexing a new location |
+| `CLOUDFLARE_SECRET_ACCESS_KEY` | R2 access | Required when indexing a new location |
+| `CLOUDFLARE_PUBLIC_URL` | Public base URL for stored images | Returned in results and sent to Replicate |
+| `PINECONE_API_KEY` | Vector upsert and query access | Required at backend startup |
+| `REPLICATE_API_TOKEN` | CLIP embedding generation | Required for every image search |
+| `PORT` | Intended API port | Present in `.env.example`, but currently ignored |
 
-   - Tinder must have rate limits on their API so I had to be careful with the number of requests made in a short time.
-   - Implemented random delays (1-4s every time) and retry mechanisms to avoid detection.
-   - Used randomized pass/like interactions to mimic human behavior.
+Never commit populated environment files or tokens.
 
-3. **Embedding images for vector similarity search**:
+## Current API
 
-   - This was again a new concept for me, so I had to learn how the vector embeddings work and how to use them for image similarity search.
+All API routes are mounted at `/api/v1`.
 
-4. **Location check**:
+| Method | Route | Purpose |
+| --- | --- | --- |
+| `POST` | `/api/v1/search` | Validate input, create a search job, and return `202` with its ID |
+| `GET` | `/api/v1/:jobId` | Return one job's status and completed results |
+| `GET` | `/api/v1/` | Return job history |
+| `GET` | `/` | Return the placeholder text `Hello World!` |
 
-   - Currently I have set my Tinder to recommend me with profiles within a 160km radius. Had to ensure no blind spots exist in the scraping process, so the scraper scrapes locations above 100km radius.
+Example search request:
 
-### Unaddressed Challenges
+```json
+{
+  "name": "Example",
+  "location": "City, Country",
+  "photos": ["https://example.com/photo.jpg"]
+}
+```
 
-1. **Authentication Longevity**:
+The backend schema currently accepts any strings and does not reject an empty `photos` array, but the implementation requires at least one publicly retrievable image URL.
 
-   - Tinder auth tokens expire periodically
-   - No automatic refresh mechanism implemented
-   - Manual token updates required periodically
+## Development status
 
-2. **Tinder API Changes**:
-
-   - Tinder may change their API without notice
-   - No version tracking or detection mechanism implemented
-   - Not all errors may be handled gracefully, since I did not encounter many during development. However this won't be the case in production.
-
-3. **Location Barrier**:
-
-   - Currently limited to a single location at a time. We should not use the same account for multiple locations in a very short time frame, as Tinder may detect this and ban the account.
-   - We need a session management system to handle multiple locations and accounts. We need to randomize the accounts used for scraping and searching.
-
-## Future Improvements
-
-1. **System Robustness**:
-
-   - Implement a token rotation and automatic refresh/token retrieval mechanism. Have to look into captcha solving/other common issues if we use something like Puppeteer to automate the login process.
-   - Add comprehensive error handling and recovery
-   - Include logging and monitoring for better observability
-
-2. **Performance Enhancements**:
-
-   - Add caching layers for frequently accessed data.
-   - Implement background workers and queues since this is mainly an async process.
-   - Optimize database queries. Currently we are querying the database a lot, which is not ideal.
-
-3. **Feature Considerations**:
-
-   - Need to use proxies to avoid IP bans from Tinder. According to my research, Tinder also bans IP addresses of cloud providers easily, so if this is hosted, they need to be residential IPs. Or proxies that are not easily detected.
-   - Tinder gives us coordinates for faces in users' profile images. Instead of embedding the whole image like we are doing now, we can use these coordinates to only embed the face. This will increase efficiency.
-
-4. **Frontend Development**:
-   - Improve the frontend UI/UX for better user experience.
-   - Add visualization features for search results.
-   - User authentication and profile management.
-   - Implement real-time status updates during indexing (like websockets).
-
-### Proposed Scalability Solutions
-
-1. **Distributed Architecture**:
-
-   - Implement a queue-based system.
-   - Distribute load across multiple instances.
-
-2. **Multiple Tinder Accounts**:
-
-   - Rotate between multiple authenticated accounts.
-   - Implement token management system.
-   - Distribute requests across different IPs. Mostly residential IPs.
-
-3. **Parallel Processing**:
-
-   - Process multiple locations concurrently, using worker threads or child processes.
-   - Use worker threads for CPU-intensive tasks.
-   - Implement batch processing for database operations.
+This is an early prototype with no automated tests and minimal package scripts. It demonstrates the core indexing and search flow, but it should be treated as an internal research system until the security, privacy, reliability, and deployment blockers in [docs/hosting-readiness.md](docs/hosting-readiness.md) are resolved.
