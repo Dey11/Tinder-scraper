@@ -4,7 +4,6 @@ import { Card, CardContent } from "@/components/ui/Card";
 interface ImageMatch {
   id: string;
   score: number;
-  values: any[];
   metadata: {
     age: number;
     imageUrl: string;

@@ -62,8 +62,8 @@ export function SearchForm() {
 
       // Redirect to results page with the job ID
       router.push(`/results/${data.jobId}`);
-    } catch (err: any) {
-      setError(err.message || "Something went wrong");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
     } finally {
       setIsLoading(false);
     }

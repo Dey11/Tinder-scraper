@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { JobStatus } from "@/components/results/JobStatus";
 import { ProfileCard } from "@/components/results/ProfileCard";
@@ -30,7 +30,6 @@ interface SearchResult {
     imageMatches: {
       id: string;
       score: number;
-      values: any[];
       metadata: {
         age: number;
         imageUrl: string;
@@ -50,13 +49,10 @@ export default function ResultsPage() {
   const [result, setResult] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [pollingInterval, setPollingInterval] = useState<NodeJS.Timeout | null>(
-    null,
-  );
 
   const jobId = params.id as string;
 
-  const fetchResult = async () => {
+  const fetchResult = useCallback(async (): Promise<boolean> => {
     try {
       const response = await fetch(`http://localhost:3000/api/v1/${jobId}`);
 
@@ -66,38 +62,36 @@ export default function ResultsPage() {
 
       const data = await response.json();
       setResult(data);
-
-      // Stop polling if job is completed or failed
-      if (data.status === "COMPLETED" || data.status === "FAILED") {
-        if (pollingInterval) {
-          clearInterval(pollingInterval);
-          setPollingInterval(null);
-        }
-      }
-
-      setLoading(false);
-    } catch (err: any) {
-      setError(err.message || "Something went wrong");
       setLoading(false);
 
-      if (pollingInterval) {
-        clearInterval(pollingInterval);
-        setPollingInterval(null);
-      }
+      return data.status === "COMPLETED" || data.status === "FAILED";
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Something went wrong");
+      setLoading(false);
+
+      return true;
     }
-  };
+  }, [jobId]);
 
   useEffect(() => {
-    fetchResult();
+    let active = true;
+
+    const poll = async () => {
+      const isFinished = await fetchResult();
+      if (active && isFinished) {
+        clearInterval(interval);
+      }
+    };
 
     // Start polling every 5 seconds
-    const interval = setInterval(fetchResult, 5000);
-    setPollingInterval(interval);
+    const interval = setInterval(() => void poll(), 5000);
+    void poll();
 
     return () => {
-      if (interval) clearInterval(interval);
+      active = false;
+      clearInterval(interval);
     };
-  }, [jobId]);
+  }, [fetchResult]);
 
   const handleNewSearch = () => {
     router.push("/");
@@ -179,8 +173,8 @@ export default function ResultsPage() {
                     No Matches Found
                   </h2>
                   <p className="mx-auto max-w-lg text-gray-600">
-                    We couldn't find any profiles matching your search criteria.
-                    Try a different name, location or photo.
+                    We could not find any profiles matching your search
+                    criteria. Try a different name, location or photo.
                   </p>
                   <Button
                     className="mt-6 border border-x-2 border-b-5 border-rose-800 bg-gradient-to-r from-red-500 to-pink-600 transition-all delay-50 duration-50 hover:translate-y-0.5 hover:border-x-2 hover:border-b-2 hover:bg-gradient-to-r hover:from-pink-600 hover:to-red-500"

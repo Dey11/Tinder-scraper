@@ -33,7 +33,7 @@ export async function getJob(req: Request, res: Response) {
   try {
     const { jobId } = req.params;
 
-    if (!jobId) {
+    if (typeof jobId !== "string" || !jobId) {
       res.status(400).json({ message: "Job ID is required" });
       return;
     }
