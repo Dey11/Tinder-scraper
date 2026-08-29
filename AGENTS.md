@@ -27,6 +27,7 @@ User instructions take precedence, followed by this file and then global instruc
 - **Name match**: a Fuse.js fuzzy-search result over profiles in the selected location.
 - **Image match**: one of the top five Pinecone cosine-similarity results for the submitted photo.
 - **Tinder token**: the manually supplied `X-Auth-Token` used for private Tinder API calls.
+- **Tinder persistent device ID**: the authorized web session's stable `persistent-device-id`, required alongside the token by current recommendation requests.
 - **Vector ID**: `<tinderId>-<photo-index>`, shared by PostgreSQL embedding metadata and Pinecone.
 - **Frontend**: the Next.js application in `frontend/`.
 - **Backend**: the Express application and in-process job workflow in `backend/`.

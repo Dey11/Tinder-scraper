@@ -14,7 +14,7 @@ pnpm dev -- --port 3001
 
 ## Browser storage
 
-BYOK keys are stored as one versioned JSON record in localStorage. They are included only in the search-creation request; result polling never resends them. “Forget keys” removes the record and ends the application session.
+BYOK keys are stored as one versioned JSON record in localStorage. Version 2 adds Tinder's persistent device ID; legacy version 1 records are discarded when credentials are next saved or forgotten. Credentials are included only in the search-creation request; result polling never resends them. “Forget keys” removes the record and ends the application session.
 
 Do not introduce provider values as `NEXT_PUBLIC_*` variables.
 

@@ -138,6 +138,14 @@ export function ByokCredentialsForm({
               onChange={update}
             />
             <CredentialField
+              id="tinderPersistentDeviceId"
+              label="Tinder persistent device ID"
+              secret
+              placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+              value={credentials.tinderPersistentDeviceId}
+              onChange={update}
+            />
+            <CredentialField
               id="mapboxAccessToken"
               label="Mapbox access token"
               secret

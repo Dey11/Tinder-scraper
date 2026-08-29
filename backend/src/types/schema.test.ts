@@ -3,6 +3,7 @@ import { jobInputSchema, providerCredentialsSchema } from "./schema";
 
 const credentials = {
   tinderAuthToken: "tinder",
+  tinderPersistentDeviceId: "00000000-0000-4000-8000-000000000001",
   tinderClientVersion: "7.31.0",
   mapboxAccessToken: "mapbox",
   replicateApiToken: "replicate",
@@ -22,6 +23,15 @@ describe("request boundaries", () => {
   it("rejects a partial provider credential set", () => {
     const { replicateApiToken: _missing, ...partial } = credentials;
     expect(providerCredentialsSchema.safeParse(partial).success).toBe(false);
+  });
+
+  it("rejects a malformed Tinder device ID", () => {
+    expect(
+      providerCredentialsSchema.safeParse({
+        ...credentials,
+        tinderPersistentDeviceId: "not-a-device-id",
+      }).success,
+    ).toBe(false);
   });
 
   it("requires one valid search image URL", () => {

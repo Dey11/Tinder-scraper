@@ -49,7 +49,7 @@ State-changing routes require the exact configured `FRONTEND_ORIGIN`. Access and
 - Pinecone index: 768 dimensions, cosine metric. Each managed or BYOK data scope uses a namespace.
 - Cloudflare R2: private bucket. Stored profile rows contain object keys; time-limited signed URLs are issued during a job and cached only in process memory.
 - Replicate: pinned `andreasjansson/clip-features` model version.
-- Tinder: `POST /v2/meta` for location and `GET /v2/recs/core` for recommendations. No like or pass endpoint is called.
+- Tinder: `POST /v2/meta` for location and `GET /v2/recs/core` for recommendations. Current web requests require the token's `persistent-device-id` context. No like or pass endpoint is called.
 
 BYOK PostgreSQL rows expire after 24 hours. A separate retention process runs once at startup and every `BYOK_CLEANUP_INTERVAL_MINUTES`, which defaults to 60. Run it alongside the API in hosted environments. The cleanup requires both an expired timestamp and a BYOK access mode or scope, so it cannot remove managed interview data.
 

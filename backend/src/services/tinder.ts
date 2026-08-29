@@ -21,12 +21,13 @@ type TinderRecommendationResponse = {
   data?: { results?: TinderRecommendation[] };
 };
 
-function tinderHeaders(credentials: ProviderCredentials) {
+export function createTinderHeaders(credentials: ProviderCredentials) {
   return {
     accept: "application/json",
     origin: "https://tinder.com",
     referer: "https://tinder.com/",
     "support-short-video": "1",
+    "persistent-device-id": credentials.tinderPersistentDeviceId,
     "tinder-version": credentials.tinderClientVersion,
     "x-auth-token": credentials.tinderAuthToken,
     "x-supported-image-formats": "webp,jpeg",
@@ -43,7 +44,7 @@ export async function getTinderMatches(
   const response = await axios.get<TinderRecommendationResponse>(
     "https://api.gotinder.com/v2/recs/core?locale=en",
     {
-      headers: tinderHeaders(credentials),
+      headers: createTinderHeaders(credentials),
       timeout: 20_000,
     },
   );
@@ -133,6 +134,6 @@ export async function changeTinderLocation(
   await axios.post(
     "https://api.gotinder.com/v2/meta?locale=en",
     { lat, lon },
-    { headers: tinderHeaders(credentials), timeout: 20_000 },
+    { headers: createTinderHeaders(credentials), timeout: 20_000 },
   );
 }

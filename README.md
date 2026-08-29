@@ -75,7 +75,7 @@ Open `http://localhost:3001`. The frontend proxy uses `BACKEND_INTERNAL_URL=http
 The backend needs `MANAGED_ACCESS_ENABLED=true` plus:
 
 - application: `NODE_ENV=production`, `DATABASE_URL`, `FRONTEND_ORIGIN`, `APP_SESSION_SECRET`, `APP_PASSKEY`;
-- Tinder: `TINDER_AUTH_TOKEN` and optional `TINDER_CLIENT_VERSION` (defaults to `7.31.0`);
+- Tinder: `TINDER_AUTH_TOKEN`, `TINDER_PERSISTENT_DEVICE_ID`, and optional `TINDER_CLIENT_VERSION` (defaults to `7.31.0`);
 - Mapbox: `MAPBOX_ACCESS_TOKEN`;
 - Replicate: `REPLICATE_API_TOKEN`;
 - Pinecone: `PINECONE_API_KEY`, `PINECONE_INDEX_NAME`;

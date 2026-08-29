@@ -83,6 +83,8 @@ Provider credentials cross one seam:
 ```ts
 type ProviderCredentials = {
   tinderAuthToken: string;
+  tinderPersistentDeviceId: string;
+  tinderClientVersion: string;
   mapboxAccessToken: string;
   replicateApiToken: string;
   pineconeApiKey: string;
@@ -169,6 +171,7 @@ The interface stays within the existing warm rose identity but moves it onto a d
 - `FRONTEND_ORIGIN`
 - `DATABASE_URL`
 - `TINDER_AUTH_TOKEN`
+- `TINDER_PERSISTENT_DEVICE_ID`
 - `MAPBOX_ACCESS_TOKEN`
 - `REPLICATE_API_TOKEN`
 - `PINECONE_API_KEY`

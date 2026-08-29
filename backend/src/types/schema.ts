@@ -11,6 +11,7 @@ export type JobInput = z.infer<typeof jobInputSchema>;
 
 export const providerCredentialsSchema = z.object({
   tinderAuthToken: z.string().trim().min(1),
+  tinderPersistentDeviceId: z.string().trim().uuid(),
   tinderClientVersion: z.string().trim().min(1).default("7.31.0"),
   mapboxAccessToken: z.string().trim().min(1),
   replicateApiToken: z.string().trim().min(1),

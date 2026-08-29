@@ -1,6 +1,6 @@
 # Coolify Compose deployment
 
-Status: deployed in BYOK-only mode; managed access pending Tinder token
+Status: deployed in BYOK-only mode; managed update pending deployment
 
 Last updated: 2026-08-29
 
@@ -64,4 +64,4 @@ Coolify generates the PostgreSQL username and password through `SERVICE_USER_POS
 
 ## Current status
 
-The isolated Coolify project, production environment, Compose application, runtime secrets, PostgreSQL volume, and `tinder-demo.sdey.me` frontend mapping are active. The launch is intentionally BYOK-only because no authorized managed Tinder token is available. HTTPS returns 200 with a valid certificate; the session API advertises managed access as unavailable, rejects passkey entry with 503, and issues secure HTTP-only BYOK sessions with 24-hour retention. Deployment logs show PostgreSQL healthy, migrations completed, and backend, retention, and frontend services started. Managed access can be enabled later by adding and verifying the Tinder token, then setting `MANAGED_ACCESS_ENABLED=true`.
+The isolated Coolify project, production environment, Compose application, runtime secrets, PostgreSQL volume, and `tinder-demo.sdey.me` frontend mapping are active. The live deployment remains intentionally BYOK-only. HTTPS returns 200 with a valid certificate; the session API advertises managed access as unavailable, rejects passkey entry with 503, and issues secure HTTP-only BYOK sessions with 24-hour retention. Deployment logs show PostgreSQL healthy, migrations completed, and backend, retention, and frontend services started. An authorized August 2026 contract check confirmed that Tinder recommendations require both `X-Auth-Token` and `persistent-device-id`; the repository now models both. Managed access can be enabled after deploying that change, storing both values at runtime, and setting `MANAGED_ACCESS_ENABLED=true`.

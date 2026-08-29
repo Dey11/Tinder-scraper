@@ -1,8 +1,11 @@
 export const PROVIDER_CREDENTIALS_STORAGE_KEY =
+  "tinder-profile-search.credentials.v2";
+const LEGACY_PROVIDER_CREDENTIALS_STORAGE_KEY =
   "tinder-profile-search.credentials.v1";
 
 export type ProviderCredentials = {
   tinderAuthToken: string;
+  tinderPersistentDeviceId: string;
   tinderClientVersion: string;
   mapboxAccessToken: string;
   replicateApiToken: string;
@@ -16,6 +19,7 @@ export type ProviderCredentials = {
 
 export const emptyProviderCredentials: ProviderCredentials = {
   tinderAuthToken: "",
+  tinderPersistentDeviceId: "",
   tinderClientVersion: "7.31.0",
   mapboxAccessToken: "",
   replicateApiToken: "",
@@ -50,6 +54,7 @@ export function loadProviderCredentials(): ProviderCredentials | null {
 export function saveProviderCredentials(
   credentials: ProviderCredentials,
 ): void {
+  window.localStorage.removeItem(LEGACY_PROVIDER_CREDENTIALS_STORAGE_KEY);
   window.localStorage.setItem(
     PROVIDER_CREDENTIALS_STORAGE_KEY,
     JSON.stringify(credentials),
@@ -57,5 +62,6 @@ export function saveProviderCredentials(
 }
 
 export function forgetProviderCredentials(): void {
+  window.localStorage.removeItem(LEGACY_PROVIDER_CREDENTIALS_STORAGE_KEY);
   window.localStorage.removeItem(PROVIDER_CREDENTIALS_STORAGE_KEY);
 }

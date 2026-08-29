@@ -4,16 +4,16 @@ Use a dedicated account or project for this demo where each provider supports it
 
 ## Tinder
 
-Required values: `TINDER_AUTH_TOKEN` and, when the authorized account requires a different contract, `TINDER_CLIENT_VERSION`.
+Required values: `TINDER_AUTH_TOKEN`, `TINDER_PERSISTENT_DEVICE_ID`, and, when the authorized account requires a different contract, `TINDER_CLIENT_VERSION`.
 
 Tinder does not publish a supported developer-key flow for the private endpoints used here. For an account covered by explicit written permission:
 
 1. Sign in to Tinder using that authorized account.
-2. In the browser developer tools, inspect a successful Tinder web request and copy its `X-Auth-Token` request header into `TINDER_AUTH_TOKEN`.
+2. In the browser developer tools, inspect a successful Tinder web request. Copy its `X-Auth-Token` request header into `TINDER_AUTH_TOKEN` and its `persistent-device-id` header into `TINDER_PERSISTENT_DEVICE_ID`.
 3. Keep `TINDER_CLIENT_VERSION=7.31.0` initially. Change it only after a redacted contract check shows the authorized account requires another value.
-4. Verify `GET /v2/recs/core` with a redacted response-shape check before enabling managed access.
+4. Verify `GET /v2/recs/core` with a redacted response-shape check before enabling managed access. The August 2026 contract check returned 401 without `persistent-device-id` and 200 when that header was present; short-lived Tinder session headers were not required.
 
-The token is an account credential, not a general-purpose API key. Do not use another person's session or expose it to the frontend. If Tinder no longer sends this header or rejects the endpoint, stop and revalidate the authorized integration rather than automating login or bypassing controls.
+The token and persistent device ID are account credentials, not general-purpose API keys. Do not use another person's session or expose managed values to the frontend. If Tinder no longer sends these headers or rejects the endpoint, stop and revalidate the authorized integration rather than automating login or bypassing controls.
 
 ## Mapbox
 

@@ -13,11 +13,13 @@ describe("application configuration", () => {
       MANAGED_ACCESS_ENABLED: "false",
       APP_PASSKEY: "",
       TINDER_AUTH_TOKEN: "",
+      TINDER_PERSISTENT_DEVICE_ID: "",
     });
 
     expect(config.MANAGED_ACCESS_ENABLED).toBe(false);
     expect(config.APP_PASSKEY).toBeUndefined();
     expect(config.TINDER_AUTH_TOKEN).toBeUndefined();
+    expect(config.TINDER_PERSISTENT_DEVICE_ID).toBeUndefined();
     expect(isManagedAccessAvailable(config)).toBe(false);
   });
 

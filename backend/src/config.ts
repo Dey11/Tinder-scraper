@@ -33,6 +33,7 @@ const environmentSchema = z.object({
   BYOK_CLEANUP_INTERVAL_MINUTES: z.coerce.number().int().positive().default(60),
   TINDER_CLIENT_VERSION: z.string().min(1).default("7.31.0"),
   TINDER_AUTH_TOKEN: optionalEnvironmentString(),
+  TINDER_PERSISTENT_DEVICE_ID: optionalEnvironmentString(),
   MAPBOX_ACCESS_TOKEN: optionalEnvironmentString(),
   REPLICATE_API_TOKEN: optionalEnvironmentString(),
   PINECONE_API_KEY: optionalEnvironmentString(),
@@ -59,6 +60,7 @@ export function getConfig(): AppConfig {
 function managedProviderInput(config: AppConfig) {
   return {
     tinderAuthToken: config.TINDER_AUTH_TOKEN,
+    tinderPersistentDeviceId: config.TINDER_PERSISTENT_DEVICE_ID,
     tinderClientVersion: config.TINDER_CLIENT_VERSION,
     mapboxAccessToken: config.MAPBOX_ACCESS_TOKEN,
     replicateApiToken: config.REPLICATE_API_TOKEN,

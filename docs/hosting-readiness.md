@@ -25,7 +25,7 @@ Do not enable managed interview access until the authenticated Tinder contract i
 
 ## Required before managed interview access
 
-1. Supply the authorized Tinder token through the host's secret store.
+1. Supply the authorized Tinder token and matching persistent device ID through the host's secret store.
 2. Verify `GET /v2/recs/core` with that token and capture only a redacted response shape. Then perform one explicitly authorized location test.
 3. Confirm the private R2 bucket and 768-dimensional cosine Pinecone index remain appropriate for managed data.
 4. Set `MANAGED_ACCESS_ENABLED=true` only after the complete provider set is present.

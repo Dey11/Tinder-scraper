@@ -20,7 +20,7 @@ The Tinder web client observed on 2026-08-29 still used:
 - `POST /v2/meta` for location;
 - client version `7.31.0`.
 
-The application now matches those request details and no longer invokes like/pass endpoints. An authenticated response schema has not been tested because no Tinder token was supplied to the workspace. That redacted contract check is the remaining provider feasibility gate.
+The application no longer invokes like/pass endpoints. An authenticated August 2026 contract check confirmed that `GET /v2/recs/core` still returns `data.results`, but it now returns 401 unless the authorized web session's `persistent-device-id` header accompanies `X-Auth-Token`. The adapter and credential model now include that stable device identifier; short-lived session telemetry was not required.
 
 ## Remaining rollout sequence
 
