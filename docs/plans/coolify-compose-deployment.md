@@ -1,6 +1,6 @@
 # Coolify Compose deployment
 
-Status: Coolify application configured; BYOK-only deployment pending
+Status: deployed in BYOK-only mode; managed access pending Tinder token
 
 Last updated: 2026-08-29
 
@@ -53,15 +53,15 @@ Coolify generates the PostgreSQL username and password through `SERVICE_USER_POS
 - Frontend lint and production build.
 - `docker compose config` with placeholder secrets.
 - Fresh PostgreSQL migration and container health checks.
-- Final HTTPS smoke test after the exact Coolify target and DNS record are authorized.
+- Final HTTPS, session-cookie, access-mode, migration, and service-start smoke tests against `tinder-demo.sdey.me`.
 
 ## Risks
 
 - The search workflow still runs in the API process and can fail during deployment.
 - The one-shot migration service must succeed before backend and retention containers start.
 - PostgreSQL volume backups depend on the Coolify server's backup policy.
-- The available Cloudflare token cannot see the `sdey.me` DNS zone, so another DNS credential or a manual record is required.
+- The available Cloudflare token cannot manage the `sdey.me` DNS zone. The hostname currently resolves and serves valid HTTPS, but future DNS changes require the zone owner or a correctly scoped credential.
 
 ## Current status
 
-The isolated Coolify project, production environment, Compose application, runtime secrets, and `tinder-demo.sdey.me` frontend mapping are configured. The initial launch is intentionally BYOK-only because no authorized managed Tinder token is available. Repository work is verified locally, including a fresh migration, an expired-record cleanup check, and a private frontend-to-backend proxy smoke test. Public HTTPS still requires DNS authority for `sdey.me`; the available Cloudflare token cannot see that zone.
+The isolated Coolify project, production environment, Compose application, runtime secrets, PostgreSQL volume, and `tinder-demo.sdey.me` frontend mapping are active. The launch is intentionally BYOK-only because no authorized managed Tinder token is available. HTTPS returns 200 with a valid certificate; the session API advertises managed access as unavailable, rejects passkey entry with 503, and issues secure HTTP-only BYOK sessions with 24-hour retention. Deployment logs show PostgreSQL healthy, migrations completed, and backend, retention, and frontend services started. Managed access can be enabled later by adding and verifying the Tinder token, then setting `MANAGED_ACCESS_ENABLED=true`.

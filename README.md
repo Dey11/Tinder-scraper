@@ -43,6 +43,7 @@ Next.js 16
 ```
 
 See [architecture](docs/architecture.md), [hosting readiness](docs/hosting-readiness.md), and the [private access plan](docs/plans/private-access-and-byok.md).
+Credential-by-credential setup is in [provider credential setup](docs/provider-credentials.md).
 
 ## Local development
 
@@ -106,4 +107,4 @@ pnpm lint
 pnpm build
 ```
 
-No deployment or DNS change is included. Search work still runs inside one API process; a restart can fail an in-flight BYOK job because its credentials are intentionally not persisted. This is acceptable for a small interview demo, not for a scaled or durable service.
+The BYOK-only deployment is live at [tinder-demo.sdey.me](https://tinder-demo.sdey.me). Managed interview access remains disabled until an authorized Tinder token is configured and verified. Search work still runs inside one API process; a restart can fail an in-flight BYOK job because its credentials are intentionally not persisted. This is acceptable for a small interview demo, not for a scaled or durable service.
