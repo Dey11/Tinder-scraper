@@ -6,6 +6,8 @@ Do not place the current applications on a public subdomain yet. The repository 
 
 No deployment provider, account, subdomain, DNS record, runtime, or production resource has been selected or changed as part of this documentation work.
 
+The current recommendation and implementation sequence are in the [demo hosting feasibility plan](plans/demo-hosting-feasibility.md).
+
 ## Must resolve before deployment
 
 ### 1. Define who may use it
