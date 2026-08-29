@@ -1,135 +1,153 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
+import { ArrowLeft, LoaderCircle } from "lucide-react";
 import { JobStatus } from "@/components/results/JobStatus";
 import { ProfileCard } from "@/components/results/ProfileCard";
 import { ImageMatchCard } from "@/components/results/ImageMatchCard";
 import { Button } from "@/components/ui/Button";
-import { Loader2 } from "lucide-react";
+import { ApiError, getSearchJob } from "@/lib/api";
 
-interface SearchResult {
+type SearchResults = {
+  nameMatches: Array<{
+    item: {
+      tinderId: string;
+      s_Id: string;
+      name: string;
+      age: number;
+      bio: string;
+      photoUrls: string[];
+    };
+    refIndex: number;
+    score: number;
+  }>;
+  imageMatches: Array<{
+    id: string;
+    score: number;
+    metadata: {
+      age: number;
+      imageUrl: string;
+      location: string;
+      name: string;
+    };
+  }>;
+};
+
+type SearchResult = {
   id: string;
   status: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED";
   searchedName: string;
   location: string;
   profilesScraped: number;
-  results: {
-    nameMatches: {
-      item: {
-        tinderId: string;
-        s_Id: string;
-        name: string;
-        age: number;
-        bio: string;
-        photoUrls: string[];
-      };
-      refIndex: number;
-      score: number;
-    }[];
-    imageMatches: {
-      id: string;
-      score: number;
-      metadata: {
-        age: number;
-        imageUrl: string;
-        location: string;
-        name: string;
-      };
-    }[];
-    error: string | null;
-  };
+  results: SearchResults | null;
   createdAt: string;
   error?: string | null;
-}
+};
 
 export default function ResultsPage() {
-  const params = useParams();
+  const params = useParams<{ id: string }>();
   const router = useRouter();
   const [result, setResult] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const jobId = params.id as string;
-
   const fetchResult = useCallback(async (): Promise<boolean> => {
     try {
-      const response = await fetch(`http://localhost:3000/api/v1/${jobId}`);
-
-      if (!response.ok) {
-        throw new Error("Failed to fetch results");
-      }
-
-      const data = await response.json();
+      const data = await getSearchJob<SearchResult>(params.id);
       setResult(data);
       setLoading(false);
-
       return data.status === "COMPLETED" || data.status === "FAILED";
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Something went wrong");
+    } catch (caught) {
+      if (caught instanceof ApiError && caught.status === 401) {
+        router.replace("/");
+        return true;
+      }
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "Search results could not be loaded",
+      );
       setLoading(false);
-
       return true;
     }
-  }, [jobId]);
+  }, [params.id, router]);
 
   useEffect(() => {
     let active = true;
+    let timeout: ReturnType<typeof setTimeout> | undefined;
 
-    const poll = async () => {
-      const isFinished = await fetchResult();
-      if (active && isFinished) {
-        clearInterval(interval);
-      }
-    };
+    async function poll() {
+      const finished = await fetchResult();
+      if (active && !finished) timeout = setTimeout(() => void poll(), 5_000);
+    }
 
-    // Start polling every 5 seconds
-    const interval = setInterval(() => void poll(), 5000);
     void poll();
-
     return () => {
       active = false;
-      clearInterval(interval);
+      if (timeout) clearTimeout(timeout);
     };
   }, [fetchResult]);
 
-  const handleNewSearch = () => {
-    router.push("/");
-  };
-
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-orange-200 to-rose-200">
-        <div className="flex flex-col items-center">
-          <Loader2 className="mb-4 h-12 w-12 animate-spin text-rose-500" />
-          <p className="text-lg text-gray-700">Loading search results...</p>
-        </div>
-      </div>
+      <main
+        className="flex min-h-dvh items-center justify-center"
+        aria-live="polite"
+      >
+        <LoaderCircle
+          className="size-7 animate-spin text-rose-300 motion-reduce:animate-none"
+          aria-hidden="true"
+        />
+        <span className="sr-only">Loading search results</span>
+      </main>
     );
   }
 
   if (error || !result) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-orange-200 to-rose-200 px-4 py-16">
-        <div className="mx-auto max-w-3xl text-center">
-          <h1 className="mb-4 text-3xl font-bold text-red-600">Error</h1>
-          <p className="mb-8 text-lg text-gray-700">
-            {error || "Failed to load search results"}
+      <main className="min-h-dvh px-4 py-16">
+        <div className="mx-auto max-w-xl rounded-2xl border border-rose-300/20 bg-rose-300/10 p-8 text-center">
+          <h1 className="text-2xl font-semibold text-white">
+            Results unavailable
+          </h1>
+          <p className="mt-3 text-zinc-300">
+            {error ?? "This search could not be loaded."}
           </p>
-          <Button onClick={handleNewSearch}>Start a New Search</Button>
+          <Button className="mt-7" onClick={() => router.push("/")}>
+            Return to search
+          </Button>
         </div>
-      </div>
+      </main>
     );
   }
 
+  const completedResults = result.results;
+  const hasMatches = Boolean(
+    completedResults &&
+    (completedResults.nameMatches.length ||
+      completedResults.imageMatches.length),
+  );
+
   return (
-    <main className="min-h-screen bg-gradient-to-br from-orange-200 to-rose-200 px-4 py-12">
-      <div className="mx-auto max-w-7xl">
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold md:text-4xl">
-            {result.searchedName} in {result.location}
+    <main className="min-h-dvh px-4 py-8 sm:px-6 sm:py-12">
+      <div className="mx-auto max-w-6xl">
+        <Button
+          variant="ghost"
+          onClick={() => router.push("/")}
+          className="-ml-3 text-zinc-300"
+        >
+          <ArrowLeft aria-hidden="true" /> New search
+        </Button>
+        <header className="mt-7 border-b border-white/10 pb-8">
+          <p className="text-xs font-semibold tracking-[0.18em] text-rose-300 uppercase">
+            Search result
+          </p>
+          <h1 className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-5xl">
+            {result.searchedName}
           </h1>
-        </div>
+          <p className="mt-3 text-zinc-400">{result.location}</p>
+        </header>
 
         <JobStatus
           status={result.status}
@@ -138,53 +156,68 @@ export default function ResultsPage() {
           startTime={result.createdAt}
         />
 
-        {result.status === "COMPLETED" && (
-          <div className="space-y-12">
-            {result.results.nameMatches &&
-              result.results.nameMatches.length > 0 && (
-                <div>
-                  <h2 className="mb-6 text-2xl font-semibold">Name Matches</h2>
-                  <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                    {result.results.nameMatches.map((match) => (
-                      <ProfileCard key={match.item.tinderId} profile={match} />
-                    ))}
-                  </div>
+        {result.status === "COMPLETED" && completedResults && hasMatches && (
+          <div className="space-y-14">
+            {completedResults.nameMatches.length > 0 && (
+              <section aria-labelledby="name-matches">
+                <h2
+                  id="name-matches"
+                  className="mb-6 text-2xl font-semibold text-white"
+                >
+                  Name matches
+                </h2>
+                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                  {completedResults.nameMatches.map((match) => (
+                    <ProfileCard key={match.item.tinderId} profile={match} />
+                  ))}
                 </div>
-              )}
-
-            {result.results.imageMatches &&
-              result.results.imageMatches.length > 0 && (
-                <div>
-                  <h2 className="mb-6 text-2xl font-semibold">Photo Matches</h2>
-                  <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-                    {result.results.imageMatches.map((match) => (
-                      <ImageMatchCard key={match.id} match={match} />
-                    ))}
-                  </div>
+              </section>
+            )}
+            {completedResults.imageMatches.length > 0 && (
+              <section aria-labelledby="image-matches">
+                <h2
+                  id="image-matches"
+                  className="mb-6 text-2xl font-semibold text-white"
+                >
+                  Photo matches
+                </h2>
+                <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                  {completedResults.imageMatches.map((match) => (
+                    <ImageMatchCard key={match.id} match={match} />
+                  ))}
                 </div>
-              )}
-
-            {(!result.results.nameMatches ||
-              result.results.nameMatches.length === 0) &&
-              (!result.results.imageMatches ||
-                result.results.imageMatches.length === 0) && (
-                <div className="py-12 text-center">
-                  <h2 className="mb-4 text-2xl font-semibold">
-                    No Matches Found
-                  </h2>
-                  <p className="mx-auto max-w-lg text-gray-600">
-                    We could not find any profiles matching your search
-                    criteria. Try a different name, location or photo.
-                  </p>
-                  <Button
-                    className="mt-6 border border-x-2 border-b-5 border-rose-800 bg-gradient-to-r from-red-500 to-pink-600 transition-all delay-50 duration-50 hover:translate-y-0.5 hover:border-x-2 hover:border-b-2 hover:bg-gradient-to-r hover:from-pink-600 hover:to-red-500"
-                    onClick={handleNewSearch}
-                  >
-                    Start a New Search
-                  </Button>
-                </div>
-              )}
+              </section>
+            )}
           </div>
+        )}
+
+        {result.status === "COMPLETED" && completedResults && !hasMatches && (
+          <section className="rounded-2xl border border-white/10 bg-white/[0.045] p-10 text-center">
+            <h2 className="text-2xl font-semibold text-white">
+              No matches found
+            </h2>
+            <p className="mx-auto mt-3 max-w-lg text-zinc-400">
+              Try a different name, location, or reference photo.
+            </p>
+            <Button className="mt-7" onClick={() => router.push("/")}>
+              Start another search
+            </Button>
+          </section>
+        )}
+
+        {result.status === "COMPLETED" && !completedResults && (
+          <section className="rounded-2xl border border-white/10 bg-white/[0.045] p-10 text-center">
+            <h2 className="text-2xl font-semibold text-white">
+              Result links expired
+            </h2>
+            <p className="mx-auto mt-3 max-w-lg text-zinc-400">
+              Start the search again. Signed image links are kept only in the
+              running application session and are not stored with BYOK keys.
+            </p>
+            <Button className="mt-7" onClick={() => router.push("/")}>
+              Start another search
+            </Button>
+          </section>
         )}
       </div>
     </main>
