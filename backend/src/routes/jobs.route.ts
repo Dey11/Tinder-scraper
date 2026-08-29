@@ -1,10 +1,19 @@
 import { Router } from "express";
-import { searchJob, getJob, getJobs } from "../controllers/job.controller";
+import { rateLimit } from "express-rate-limit";
+import { requireAccess, requireTrustedOrigin } from "../auth/middleware";
+import { getJob, getJobs, searchJob } from "../controllers/job.controller";
 
-export const router = Router();
+export const jobRouter = Router();
 
-router.post("/search", searchJob);
+const jobCreationLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: { message: "Search limit reached. Try again later." },
+});
 
-router.get("/:jobId", getJob);
-
-router.get("/", getJobs);
+jobRouter.use(requireAccess);
+jobRouter.post("/search", jobCreationLimiter, requireTrustedOrigin, searchJob);
+jobRouter.get("/", getJobs);
+jobRouter.get("/:jobId", getJob);

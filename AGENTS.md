@@ -19,6 +19,9 @@ User instructions take precedence, followed by this file and then global instruc
 ## Project Glossary
 
 - **Search job**: a `SearchLog` record and its asynchronous indexing/search workflow.
+- **Managed session**: passkey-authenticated browser session that uses server-owned provider credentials.
+- **BYOK session**: browser session that supplies provider credentials from localStorage when creating a job.
+- **Data scope**: isolation key shared by PostgreSQL, Pinecone namespaces, and R2 prefixes.
 - **Indexed location**: a PostgreSQL `Location` whose data may be reused for seven days within a 100 km match radius.
 - **Profile**: stored Tinder recommendation metadata associated with one indexed location.
 - **Name match**: a Fuse.js fuzzy-search result over profiles in the selected location.
@@ -32,12 +35,12 @@ User instructions take precedence, followed by this file and then global instruc
 
 - The repository has two independent pnpm projects and no root package manifest. Preserve `pnpm-lock.yaml` files and use `pnpm install --frozen-lockfile` within the relevant directory.
 - Local PostgreSQL is defined by `backend/docker-compose.yaml`. Use only this project's Compose resources; do not remove unrelated Docker resources.
-- Generate Prisma Client with `pnpm exec prisma generate`. The configured output is `backend/src/generated/prisma`, which is ignored.
-- Local schema initialization currently uses `pnpm exec prisma db push`. Treat production schema changes as migrations and require explicit database-write authorization.
-- Compile the backend with `pnpm exec tsc` and start `backend/dist/index.js` with Node. The API port is currently hardcoded to `3000`.
+- Generate Prisma Client with `pnpm exec prisma generate`; runtime code imports it from `@prisma/client`.
+- Use `pnpm exec prisma migrate deploy` for an authorized database target. Never use `db push` against hosted data.
+- Use the backend scripts: `pnpm dev`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm start`. `PORT` defaults to `3000`.
 - Run the frontend on port `3001` during integrated local development because it calls the backend at `http://localhost:3000`.
 - Keep all populated secrets in `backend/.env`. Do not open, print, commit, or copy populated environment files.
-- The fixed external resource names are Pinecone index `face-embeddings` and R2 bucket `faces`; changing or provisioning them is infrastructure work requiring explicit target authorization.
+- Pinecone index and R2 bucket names come from environment configuration. Provisioning them is infrastructure work requiring explicit target authorization.
 - Do not invoke live Tinder, R2, Pinecone, Replicate, or Mapbox operations merely to verify code. Use type checks, focused tests, and mocked boundaries unless live access is specifically authorized.
 - Supabase is not part of this repository. PostgreSQL access remains read-only unless the user explicitly authorizes schema or data writes.
 - Preserve the current Next.js App Router, Tailwind, and local shadcn-style component conventions for frontend work.
@@ -48,7 +51,8 @@ User instructions take precedence, followed by this file and then global instruc
 ## Hosting Guardrails
 
 - Hosting intent alone is not deployment authorization. Obtain the exact subdomain, DNS owner, provider, target project, access model, and environment before making changes.
-- Do not expose `GET /api/v1/`, `GET /api/v1/:jobId`, or `POST /api/v1/search` without authentication and authorization.
-- Do not rely on permissive CORS, public R2 objects, an in-process background function, or manual token replacement as production architecture.
+- Keep all `/api/v1/jobs/*` routes behind signed session authentication and session ownership checks.
+- Keep R2 private and use expiring signed URLs. Never add provider credentials to frontend public environment variables.
+- The in-process job runner is an explicit low-concurrency demo limitation, not a production durability model.
 - Serialize operations that mutate a Tinder account's location or recommendation state until a multi-account session model is intentionally designed.
 - Read `docs/hosting-readiness.md` before any deployment or production-hardening task.

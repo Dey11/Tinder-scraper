@@ -1,59 +1,38 @@
 import {
   Pinecone,
-  RecordMetadata,
-  ScoredPineconeRecord,
+  type RecordMetadata,
+  type ScoredPineconeRecord,
 } from "@pinecone-database/pinecone";
-import dotenv from "dotenv";
+import type { ProviderCredentials } from "../types/schema";
 
-dotenv.config();
-
-const pinecone = new Pinecone({ apiKey: process.env.PINECONE_API_KEY! });
-const indexName = "face-embeddings";
-const index = pinecone.index(indexName);
-
-async function init() {
-  await pinecone.createIndex({
-    name: indexName,
-    dimension: 768,
-    metric: "cosine",
-    spec: {
-      serverless: {
-        cloud: "aws",
-        region: "us-east-1",
-      },
-    },
-  });
+function scopedIndex(credentials: ProviderCredentials, scopeId: string) {
+  const pinecone = new Pinecone({ apiKey: credentials.pineconeApiKey });
+  return pinecone.index(credentials.pineconeIndexName).namespace(scopeId);
 }
-
-// init();
 
 export async function storeFaceEmbedding(
   id: string,
   vector: number[],
-  metadata: { name: string; location: string; age: number; imageUrl: string }
-) {
-  await index.upsert([
-    {
-      id,
-      values: vector,
-      metadata,
-    },
+  metadata: { name: string; location: string; age: number; objectKey: string },
+  scopeId: string,
+  credentials: ProviderCredentials,
+): Promise<void> {
+  await scopedIndex(credentials, scopeId).upsert([
+    { id, values: vector, metadata },
   ]);
 }
 
-export const searchInPinecone = async (
+export async function searchInPinecone(
   vector: number[],
-  locationId: string
-): Promise<ScoredPineconeRecord<RecordMetadata>[]> => {
-  const { matches } = await index.query({
+  locationId: string,
+  scopeId: string,
+  credentials: ProviderCredentials,
+): Promise<ScoredPineconeRecord<RecordMetadata>[]> {
+  const { matches } = await scopedIndex(credentials, scopeId).query({
     topK: 5,
     vector,
     includeMetadata: true,
-    filter: {
-      location: {
-        $eq: locationId,
-      },
-    },
+    filter: { location: { $eq: locationId } },
   });
   return matches;
-};
+}

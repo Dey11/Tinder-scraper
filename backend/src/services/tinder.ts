@@ -1,186 +1,138 @@
 import axios from "axios";
-import dotenv from "dotenv";
-import { delay } from "../lib/utils";
-import { getProfileById, saveProfile } from "../repository/profile.repository";
-import { processAndStoreImage } from "./object-storage";
-import { getEmbedding } from "./embedding";
-import { storeFaceEmbedding } from "./pinecone";
 import { createEmbeddingEntry } from "../repository/embedding.repository";
+import { getProfileById, saveProfile } from "../repository/profile.repository";
+import type { ProviderCredentials } from "../types/schema";
+import { getEmbedding } from "./embedding";
+import { createSignedImageUrl, processAndStoreImage } from "./object-storage";
+import { storeFaceEmbedding } from "./pinecone";
 
-dotenv.config();
+type TinderRecommendation = {
+  s_number?: string;
+  user: {
+    _id: string;
+    bio?: string;
+    birth_date: string;
+    name: string;
+    photos?: Array<{ url: string }>;
+  };
+};
+
+type TinderRecommendationResponse = {
+  data?: { results?: TinderRecommendation[] };
+};
+
+function tinderHeaders(credentials: ProviderCredentials) {
+  return {
+    accept: "application/json",
+    origin: "https://tinder.com",
+    referer: "https://tinder.com/",
+    "support-short-video": "1",
+    "tinder-version": credentials.tinderClientVersion,
+    "x-auth-token": credentials.tinderAuthToken,
+    "x-supported-image-formats": "webp,jpeg",
+  };
+}
 
 export async function getTinderMatches(
   locationId: string,
-  jobId: string
-): Promise<boolean> {
-  try {
-    const config = {
-      method: "get",
-      url: "https://api.gotinder.com/v2/recs/core?locale=en",
-      headers: {
-        accept: "application/json",
-        origin: "https://tinder.com",
-        referer: "https://tinder.com/",
-        "sec-fetch-mode": "cors",
-        "sec-fetch-site": "cross-site",
-        "support-short-video": "1",
-        "tinder-version": "6.15.0",
-        "x-auth-token": process.env.TINDER_AUTH_TOKEN,
-        "x-supported-image-formats": "webp,jpeg",
-      },
-    };
+  jobId: string,
+  scopeId: string,
+  expiresAt: Date | undefined,
+  credentials: ProviderCredentials,
+): Promise<number> {
+  const response = await axios.get<TinderRecommendationResponse>(
+    "https://api.gotinder.com/v2/recs/core?locale=en",
+    {
+      headers: tinderHeaders(credentials),
+      timeout: 20_000,
+    },
+  );
+  const matches = response.data.data?.results ?? [];
 
-    const response = await axios(config);
-    const matches = response.data.data.results;
+  for (const recommendation of matches) {
+    const {
+      _id,
+      bio = "",
+      birth_date,
+      name,
+      photos = [],
+    } = recommendation.user;
+    if (await getProfileById(scopeId, _id)) continue;
 
-    if (!matches || matches.length === 0) {
-      console.log("No matches found");
-      return false;
-    }
+    await saveProfile({
+      _id,
+      s_number: recommendation.s_number,
+      bio,
+      birth_date: new Date(birth_date),
+      name,
+      photos: [],
+      locationId,
+      searchLogId: jobId,
+      scopeId,
+      expiresAt,
+    });
 
-    for (let i = 0; i < matches.length; i++) {
-      const { _id, bio, birth_date, name, photos } = matches[i].user;
-      const r2Urls: string[] = [];
-
-      // cehck for multiple users
-      const existingProfile = await getProfileById(_id);
-      if (existingProfile) {
-        continue;
-      }
-
-      // save profile to db
-      await saveProfile({
+    const storedPhotoUrls: string[] = [];
+    for (const [index, photo] of photos.entries()) {
+      const vectorId = `${_id}-${index}`;
+      const objectKey = await processAndStoreImage(
+        photo.url,
+        vectorId,
         _id,
-        s_number: response.data.data.results[i].s_number,
-        bio,
-        birth_date,
-        name,
-        photos: [],
-        locationId,
-        searchLogId: jobId,
-      });
+        scopeId,
+        credentials,
+      );
+      storedPhotoUrls.push(objectKey);
+      const replicateImageUrl = await createSignedImageUrl(
+        objectKey,
+        credentials,
+        15 * 60,
+      );
+      const embedding = await getEmbedding(
+        replicateImageUrl,
+        credentials.replicateApiToken,
+      );
 
-      for (let j = 0; j < photos.length; j++) {
-        const photoUrl = photos[j].url;
-        const fileName = `${_id}-${j}`;
-        const objectUrl = await processAndStoreImage(photoUrl, fileName, _id);
-        r2Urls.push(objectUrl);
-        const imgEmbedding = await getEmbedding(objectUrl);
-
-        await storeFaceEmbedding(fileName, imgEmbedding, {
+      await storeFaceEmbedding(
+        vectorId,
+        embedding,
+        {
           name,
           location: locationId,
           age: new Date().getFullYear() - new Date(birth_date).getFullYear(),
-          imageUrl: objectUrl,
-        });
-
-        await createEmbeddingEntry(_id, fileName);
-      }
-
-      // update profile with image urls
-      await saveProfile({
-        _id,
-        s_number: response.data.data.results[i].s_number,
-        bio,
-        birth_date,
-        name,
-        photos: r2Urls,
-        locationId,
-        searchLogId: jobId,
-      });
-
-      // pass/like profiles, one by one. takes 1-4s delay between each
-      await passOrLikeProfile({
-        _id,
-        s_number: response.data.data.results[i].s_number,
-      });
+          objectKey,
+        },
+        scopeId,
+        credentials,
+      );
+      await createEmbeddingEntry(scopeId, _id, vectorId, expiresAt);
     }
 
-    return true;
-  } catch (error) {
-    console.error(error);
-    return false;
+    await saveProfile({
+      _id,
+      s_number: recommendation.s_number,
+      bio,
+      birth_date: new Date(birth_date),
+      name,
+      photos: storedPhotoUrls,
+      locationId,
+      searchLogId: jobId,
+      scopeId,
+      expiresAt,
+    });
   }
+
+  return matches.length;
 }
 
 export async function changeTinderLocation(
   lat: number,
-  lon: number
-): Promise<{ status: number; data: any } | null> {
-  try {
-    const config = {
-      method: "post",
-      url: "https://api.gotinder.com/v2/meta?locale=en",
-      headers: {
-        accept: "application/json",
-        origin: "https://tinder.com",
-        referer: "https://tinder.com/",
-        "sec-fetch-mode": "cors",
-        "sec-fetch-site": "cross-site",
-        "support-short-video": "1",
-        "tinder-version": "6.15.0",
-        "x-auth-token": process.env.TINDER_AUTH_TOKEN,
-        "x-supported-image-formats": "webp,jpeg",
-      },
-      data: {
-        lat,
-        lon,
-      },
-    };
-    const response = await axios(config);
-    return response;
-  } catch (err) {
-    console.error(err);
-    return null;
-  }
-}
-
-async function passOrLikeProfile({
-  _id,
-  s_number,
-}: {
-  _id: string;
-  s_number?: string;
-}) {
-  try {
-    await delay(Math.random() * 3000 + 1000); // Random delay between 1 and 4 seconds
-
-    for (let attempt = 1; attempt <= 5; attempt++) {
-      try {
-        const rand = Math.floor(Math.random() * 2);
-        const passOrLike = rand ? "pass" : "like";
-
-        const config = {
-          method: "get",
-          url: `https://api.gotinder.com/${passOrLike}/${_id}${
-            s_number ? `?s_number=${s_number}` : ""
-          }`,
-          headers: {
-            accept: "application/json",
-            origin: "https://tinder.com",
-            referer: "https://tinder.com/",
-            "sec-fetch-mode": "cors",
-            "sec-fetch-site": "cross-site",
-            "support-short-video": "1",
-            "tinder-version": "6.15.0",
-            "x-auth-token": process.env.TINDER_AUTH_TOKEN,
-            "x-supported-image-formats": "webp,jpeg",
-          },
-        };
-
-        const response = await axios(config);
-
-        if (response?.status === 429) {
-          await delay(attempt * 2000);
-          continue;
-        }
-
-        return response.data;
-      } catch (err) {
-        throw err;
-      }
-    }
-  } catch (err) {
-    console.error(err);
-  }
+  lon: number,
+  credentials: ProviderCredentials,
+): Promise<void> {
+  await axios.post(
+    "https://api.gotinder.com/v2/meta?locale=en",
+    { lat, lon },
+    { headers: tinderHeaders(credentials), timeout: 20_000 },
+  );
 }

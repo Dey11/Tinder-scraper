@@ -1,35 +1,65 @@
 import axios from "axios";
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
-import dotenv from "dotenv";
+import {
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import type { ProviderCredentials } from "../types/schema";
 
-dotenv.config();
-
-export const s3 = new S3Client({
-  region: "auto",
-  endpoint: `https://${process.env.CLOUDFLARE_ACCOUNT_ID}.r2.cloudflarestorage.com`,
-  credentials: {
-    accessKeyId: process.env.CLOUDFLARE_ACCESS_KEY_ID!,
-    secretAccessKey: process.env.CLOUDFLARE_SECRET_ACCESS_KEY!,
-  },
-});
+function createR2Client(credentials: ProviderCredentials): S3Client {
+  return new S3Client({
+    region: "auto",
+    endpoint: `https://${credentials.cloudflareAccountId}.r2.cloudflarestorage.com`,
+    credentials: {
+      accessKeyId: credentials.cloudflareAccessKeyId,
+      secretAccessKey: credentials.cloudflareSecretAccessKey,
+    },
+  });
+}
 
 export async function processAndStoreImage(
   imageUrl: string,
   filename: string,
-  userId: string
+  userId: string,
+  scopeId: string,
+  credentials: ProviderCredentials,
 ): Promise<string> {
-  const response = await axios.get(imageUrl, { responseType: "arraybuffer" });
+  const response = await axios.get<ArrayBuffer>(imageUrl, {
+    responseType: "arraybuffer",
+    maxContentLength: 10 * 1024 * 1024,
+    timeout: 20_000,
+  });
   const buffer = Buffer.from(response.data);
+  const responseContentType = response.headers["content-type"];
+  const key = `scopes/${encodeURIComponent(scopeId)}/faces/${userId}/${filename}.jpg`;
 
-  const key = `faces/${userId}/${filename}.jpg`;
-  await s3.send(
+  await createR2Client(credentials).send(
     new PutObjectCommand({
-      Bucket: "faces",
+      Bucket: credentials.cloudflareBucket,
       Key: key,
       Body: buffer,
-      ContentType: "image/jpeg",
-    })
+      ContentType:
+        typeof responseContentType === "string"
+          ? responseContentType
+          : "image/jpeg",
+    }),
   );
 
-  return `${process.env.CLOUDFLARE_PUBLIC_URL}/${key}`;
+  return key;
+}
+
+export function createSignedImageUrl(
+  objectKey: string,
+  credentials: ProviderCredentials,
+  expiresInSeconds: number,
+): Promise<string> {
+  return getSignedUrl(
+    createR2Client(credentials),
+    new GetObjectCommand({
+      Bucket: credentials.cloudflareBucket,
+      Key: objectKey,
+    }),
+    { expiresIn: Math.min(expiresInSeconds, 7 * 24 * 60 * 60) },
+  );
 }

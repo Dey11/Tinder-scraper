@@ -8,61 +8,58 @@ export function delay(ms: number) {
 }
 
 export async function getCoordinates(
-  location: string
+  location: string,
+  mapboxAccessToken: string,
 ): Promise<{ lat: number; lon: number }> {
-  try {
-    const response = await axios(
-      `https://api.mapbox.com/search/geocode/v6/forward?q=${encodeURIComponent(
-        location
-      )}&language=en&access_token=${process.env.MAPBOX_ACCESS_TOKEN}`
-    );
-    const data = response.data;
-    return {
-      lat: data.features[0].geometry.coordinates[1],
-      lon: data.features[0].geometry.coordinates[0],
-    };
-  } catch (error) {
-    console.error("Error fetching coordinates:", error);
-    throw error;
+  const response = await axios.get<{
+    features: Array<{ geometry: { coordinates: [number, number] } }>;
+  }>("https://api.mapbox.com/search/geocode/v6/forward", {
+    params: {
+      q: location,
+      language: "en",
+      access_token: mapboxAccessToken,
+    },
+  });
+  const coordinates = response.data.features[0]?.geometry.coordinates;
+  if (!coordinates) {
+    throw new Error("Mapbox could not find that location");
   }
+
+  return { lat: coordinates[1], lon: coordinates[0] };
 }
 
 export async function checkLocationIndexed(
   lat: number,
-  lon: number
+  lon: number,
+  scopeId: string,
 ): Promise<string | null> {
-  try {
-    const recentlyIndexedLocations = await getRecentIndexedLocs();
+  const recentlyIndexedLocations = await getRecentIndexedLocs(scopeId);
 
-    if (!recentlyIndexedLocations || recentlyIndexedLocations.length === 0) {
-      return null;
-    }
-
-    let closestLocation: GeoLocation | null = null;
-    let minDistance = Infinity;
-
-    // gets the closest location to the given lat/lon as long as theyre within 100km
-    for (const loc of recentlyIndexedLocations) {
-      const dist = getDistance(
-        { latitude: lat, longitude: lon },
-        { latitude: loc.lat, longitude: loc.lon }
-      );
-      if (dist < 100_000 && dist < minDistance) {
-        minDistance = dist;
-        closestLocation = loc;
-      }
-    }
-
-    return closestLocation?.id ?? null;
-  } catch (error) {
-    console.error("Error checking location indexed:", error);
-    throw error;
+  if (!recentlyIndexedLocations || recentlyIndexedLocations.length === 0) {
+    return null;
   }
+
+  let closestLocation: GeoLocation | null = null;
+  let minDistance = Infinity;
+
+  // gets the closest location to the given lat/lon as long as theyre within 100km
+  for (const loc of recentlyIndexedLocations) {
+    const dist = getDistance(
+      { latitude: lat, longitude: lon },
+      { latitude: loc.lat, longitude: loc.lon },
+    );
+    if (dist < 100_000 && dist < minDistance) {
+      minDistance = dist;
+      closestLocation = loc;
+    }
+  }
+
+  return closestLocation?.id ?? null;
 }
 
 export async function fuzzySearch(
   profiles: ProfileBasic[],
-  searchTerm: string
+  searchTerm: string,
 ): Promise<FuseResult<ProfileBasic>[]> {
   const options = {
     includeScore: true,
@@ -77,7 +74,7 @@ export async function fuzzySearch(
 
 function getDistance(
   a: { latitude: number; longitude: number },
-  b: { latitude: number; longitude: number }
+  b: { latitude: number; longitude: number },
 ): number {
   const toRad = (value: number) => (value * Math.PI) / 180;
   const R = 6371e3; // Earth's radius in meters

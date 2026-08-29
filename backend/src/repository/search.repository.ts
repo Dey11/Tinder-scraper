@@ -1,27 +1,41 @@
-import { FuseResult } from "fuse.js";
+import type { FuseResult } from "fuse.js";
 import { prisma } from "../lib/prisma";
-import { ProfileBasic } from "../types";
-import { JobInput } from "../types/schema";
-import {
-  RecordMetadata,
-  ScoredPineconeRecord,
-} from "@pinecone-database/pinecone";
+import type { AccessContext } from "../auth/session";
+import type { ProfileBasic } from "../types";
+import type { JobInput } from "../types/schema";
 
-export async function createSearchJob(input: JobInput) {
+export function expiryForAccess(
+  access: AccessContext,
+  retentionHours: number,
+): Date | undefined {
+  return access.mode === "byok"
+    ? new Date(Date.now() + retentionHours * 60 * 60 * 1000)
+    : undefined;
+}
+
+export async function createSearchJob(
+  input: JobInput,
+  access: AccessContext,
+  retentionHours: number,
+) {
   return prisma.searchLog.create({
     data: {
       searchedName: input.name,
-      searchedImage: input.photos![0],
+      searchedImage: input.photos[0],
       status: "PENDING",
-      results: JSON.stringify({}),
+      results: {},
       location: input.location,
+      sessionId: access.sessionId,
+      scopeId: access.scopeId,
+      accessMode: access.mode === "managed" ? "MANAGED" : "BYOK",
+      expiresAt: expiryForAccess(access, retentionHours),
     },
   });
 }
 
-export async function getJobStatus(jobId: string) {
-  return prisma.searchLog.findUnique({
-    where: { id: jobId },
+export function getJobStatus(jobId: string, sessionId: string) {
+  return prisma.searchLog.findFirst({
+    where: { id: jobId, sessionId },
     select: {
       id: true,
       searchedName: true,
@@ -30,19 +44,15 @@ export async function getJobStatus(jobId: string) {
       results: true,
       error: true,
       createdAt: true,
-      Profile: {
-        select: {
-          id: true,
-        },
-      },
+      Profile: { select: { id: true } },
     },
   });
 }
 
-export async function updateJobStatus(
+export function updateJobStatus(
   jobId: string,
   status: "PROCESSING" | "COMPLETED" | "FAILED",
-  error?: string
+  error?: string,
 ) {
   return prisma.searchLog.update({
     where: { id: jobId },
@@ -50,35 +60,39 @@ export async function updateJobStatus(
   });
 }
 
-export async function updateJobResults(
+export function updateJobResults(
   jobId: string,
-  res: {
+  result: {
     nameMatches: FuseResult<ProfileBasic>[];
-    imageMatches: ScoredPineconeRecord<RecordMetadata>[];
-  }
+    imageMatches: unknown[];
+  },
 ) {
   return prisma.searchLog.update({
     where: { id: jobId },
     data: {
-      results: JSON.stringify({
-        nameMatches: res.nameMatches,
-        imageMatches: res.imageMatches,
-      }),
+      results: JSON.parse(JSON.stringify(result)),
       status: "COMPLETED",
     },
   });
 }
 
-export async function getAllJobs() {
+export function getAllJobs(sessionId: string) {
   return prisma.searchLog.findMany({
+    where: { sessionId },
     orderBy: { createdAt: "desc" },
+    take: 50,
     select: {
       id: true,
       location: true,
       searchedName: true,
       status: true,
       createdAt: true,
-      results: true,
     },
   });
+}
+
+/** Removes expired PostgreSQL records. User-owned R2 and Pinecone data need user credentials to remove. */
+export async function deleteExpiredByokData(now = new Date()): Promise<void> {
+  await prisma.searchLog.deleteMany({ where: { expiresAt: { lte: now } } });
+  await prisma.location.deleteMany({ where: { expiresAt: { lte: now } } });
 }
