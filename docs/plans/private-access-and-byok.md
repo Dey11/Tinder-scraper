@@ -17,7 +17,7 @@ Every backend route that reads or creates jobs must require a signed application
 ## Confirmed decisions
 
 - `APP_PASSKEY` is the shared interview passkey and can be rotated through the backend environment.
-- Rotating `APP_PASSKEY` immediately invalidates existing managed sessions.
+- Rotating `APP_PASSKEY` and restarting or redeploying the API invalidates existing managed sessions.
 - `APP_SESSION_SECRET` signs HTTP-only session cookies and is separate from the passkey.
 - Managed sessions use server-owned Tinder, Mapbox, Replicate, Pinecone, and R2 credentials.
 - BYOK sessions do not require the interview passkey.

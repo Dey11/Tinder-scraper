@@ -8,7 +8,7 @@ The repository owner has confirmed written Tinder permission for the intended in
 
 The first screen offers three paths:
 
-- **Interview access:** an environment-controlled passkey creates a signed, HTTP-only managed session. Provider keys remain on the server. Changing `APP_PASSKEY` immediately invalidates existing managed sessions.
+- **Interview access:** an environment-controlled passkey creates a signed, HTTP-only managed session. Provider keys remain on the server. Changing `APP_PASSKEY` and restarting or redeploying the API invalidates every existing managed session.
 - **Use your own keys:** no interview passkey is needed. Users supply Tinder, Mapbox, Replicate, Pinecone, and R2 credentials, which are stored only in that browser's localStorage and sent only when a search begins.
 - **Read-only demo:** visible but disabled until a privacy-reviewed fixture dataset is available.
 
