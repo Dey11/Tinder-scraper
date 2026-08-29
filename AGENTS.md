@@ -35,11 +35,13 @@ User instructions take precedence, followed by this file and then global instruc
 
 - The repository has two independent pnpm projects and no root package manifest. Preserve `pnpm-lock.yaml` files and use `pnpm install --frozen-lockfile` within the relevant directory.
 - Local PostgreSQL is defined by `backend/docker-compose.yaml`. Use only this project's Compose resources; do not remove unrelated Docker resources.
+- Production hosting is defined by root `compose.yaml`. Only `frontend` may receive a public domain; `backend`, `retention`, `migrate`, and `postgres` must remain private Compose services.
 - Generate Prisma Client with `pnpm exec prisma generate`; runtime code imports it from `@prisma/client`.
 - Use `pnpm exec prisma migrate deploy` for an authorized database target. Never use `db push` against hosted data.
 - Use the backend scripts: `pnpm dev`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm start`. `PORT` defaults to `3000`.
+- Run the retention process with `pnpm start:retention`; hosted deployments must keep one retention worker running.
 - Run the frontend on port `3001` during integrated local development because it calls the backend at `http://localhost:3000`.
-- Keep all populated secrets in `backend/.env`. Do not open, print, commit, or copy populated environment files.
+- Keep local populated secrets in `backend/.env` and hosted secrets in Coolify runtime variables. Do not open, print, commit, or copy populated environment files.
 - Pinecone index and R2 bucket names come from environment configuration. Provisioning them is infrastructure work requiring explicit target authorization.
 - Do not invoke live Tinder, R2, Pinecone, Replicate, or Mapbox operations merely to verify code. Use type checks, focused tests, and mocked boundaries unless live access is specifically authorized.
 - Supabase is not part of this repository. PostgreSQL access remains read-only unless the user explicitly authorizes schema or data writes.

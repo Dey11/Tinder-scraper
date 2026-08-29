@@ -17,6 +17,11 @@ const environmentSchema = z.object({
   APP_PASSKEY: z.string().min(8).optional(),
   SESSION_TTL_HOURS: z.coerce.number().positive().default(8),
   BYOK_RETENTION_HOURS: z.coerce.number().positive().default(24),
+  BYOK_CLEANUP_INTERVAL_MINUTES: z.coerce
+    .number()
+    .int()
+    .positive()
+    .default(60),
   TINDER_CLIENT_VERSION: z.string().min(1).default("7.31.0"),
   TINDER_AUTH_TOKEN: z.string().min(1).optional(),
   MAPBOX_ACCESS_TOKEN: z.string().min(1).optional(),

@@ -91,8 +91,24 @@ export function getAllJobs(sessionId: string) {
   });
 }
 
+export type ExpiredByokDeletion = {
+  searchLogs: number;
+  locations: number;
+};
+
 /** Removes expired PostgreSQL records. User-owned R2 and Pinecone data need user credentials to remove. */
-export async function deleteExpiredByokData(now = new Date()): Promise<void> {
-  await prisma.searchLog.deleteMany({ where: { expiresAt: { lte: now } } });
-  await prisma.location.deleteMany({ where: { expiresAt: { lte: now } } });
+export async function deleteExpiredByokData(
+  now = new Date(),
+): Promise<ExpiredByokDeletion> {
+  const searchLogs = await prisma.searchLog.deleteMany({
+    where: { accessMode: "BYOK", expiresAt: { lte: now } },
+  });
+  const locations = await prisma.location.deleteMany({
+    where: {
+      scopeId: { startsWith: "byok:" },
+      expiresAt: { lte: now },
+    },
+  });
+
+  return { searchLogs: searchLogs.count, locations: locations.count };
 }

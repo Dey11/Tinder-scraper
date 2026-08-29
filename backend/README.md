@@ -13,6 +13,7 @@ pnpm typecheck
 pnpm test
 pnpm build
 pnpm start
+pnpm start:retention
 ```
 
 Copy `.env.example` to `.env` for local development. `APP_SESSION_SECRET` must contain at least 32 characters. Managed interview mode also requires `APP_PASSKEY` and every provider credential. BYOK mode can issue a session without managed credentials, but each search must include a complete user-owned provider set.
@@ -50,7 +51,9 @@ State-changing routes require the exact configured `FRONTEND_ORIGIN`. Access and
 - Replicate: pinned `andreasjansson/clip-features` model version.
 - Tinder: `POST /v2/meta` for location and `GET /v2/recs/core` for recommendations. No like or pass endpoint is called.
 
-BYOK PostgreSQL rows expire after 24 hours. Objects and vectors created in the user's provider accounts cannot be deleted later without retaining their credentials; users are warned before entering BYOK mode.
+BYOK PostgreSQL rows expire after 24 hours. A separate retention process runs once at startup and every `BYOK_CLEANUP_INTERVAL_MINUTES`, which defaults to 60. Run it alongside the API in hosted environments. The cleanup requires both an expired timestamp and a BYOK access mode or scope, so it cannot remove managed interview data.
+
+Objects and vectors created in the user's provider accounts cannot be deleted later without retaining their credentials; users are warned before entering BYOK mode.
 
 ## Operational limitation
 

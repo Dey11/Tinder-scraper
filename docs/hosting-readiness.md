@@ -2,7 +2,7 @@
 
 ## Verdict
 
-The repository is now a hostable candidate for a small private interview demo, but it has not been deployed. The access boundary, same-origin proxy, private object URLs, rate limits, health checks, containers, migration, and environment configuration are present.
+The repository is now a hostable candidate for a small private interview demo, but it has not been deployed. The access boundary, same-origin proxy, private object URLs, rate limits, health checks, Compose stack, migrations, scheduled retention, and environment configuration are present.
 
 Do not expose it until the exact provider, subdomain, project, database, and secret targets are selected and the authenticated Tinder contract is verified with the authorized account.
 
@@ -17,6 +17,7 @@ Do not expose it until the exact provider, subdomain, project, database, and sec
 - server-only frontend proxy;
 - private R2 support through expiring signed URLs;
 - BYOK data scopes and 24-hour PostgreSQL expiry;
+- a separate hourly PostgreSQL retention worker;
 - per-token Tinder operation serialization;
 - no Tinder like/pass behavior;
 - Prisma migration, liveness/readiness endpoints, graceful shutdown, and Dockerfiles.
@@ -29,9 +30,8 @@ Do not expose it until the exact provider, subdomain, project, database, and sec
 4. Set `NODE_ENV=production`, set `FRONTEND_ORIGIN` to the exact HTTPS subdomain, and supply the managed credentials listed in the root README through the host's secret store.
 5. Verify `GET /v2/recs/core` with the authorized Tinder token and capture only a redacted response shape. Then perform one explicitly authorized location test.
 6. Confirm the host's request timeout permits the fast `202` response and that the API process is not suspended while its in-process job runs.
-7. Add a scheduled PostgreSQL cleanup invocation rather than relying only on opportunistic cleanup.
-8. Decide provider lifecycle rules for managed R2 objects and Pinecone vectors.
-9. Run a TLS, cookie, origin, mobile, and desktop smoke test at the final URL.
+7. Decide provider lifecycle rules for managed R2 objects and Pinecone vectors.
+8. Run a TLS, cookie, origin, mobile, and desktop smoke test at the final URL.
 
 ## Deliberate demo limitations
 

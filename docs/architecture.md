@@ -40,7 +40,7 @@ The indexer never likes or passes a profile.
 
 `SearchLog` stores `sessionId`, `scopeId`, access mode, and optional expiry. `Location`, `Profile`, and `Embedding` store the data scope and optional expiry. Profile uniqueness is `(scopeId, tinderId)`. Pinecone uses the same scope as a namespace; R2 object keys begin with the encoded scope.
 
-Expired BYOK PostgreSQL jobs and location graphs are deleted opportunistically when history is read. Production should also schedule the same cleanup independently. User-owned R2 objects and Pinecone vectors remain in the user's accounts because later cleanup cannot authenticate without violating the localStorage-only credential rule.
+An independent retention worker deletes expired BYOK PostgreSQL jobs and location graphs once at startup and then hourly. The deletion query requires both an expired timestamp and a BYOK access mode or scope, so managed data remains. User-owned R2 objects and Pinecone vectors remain in the user's accounts because later cleanup cannot authenticate without violating the localStorage-only credential rule.
 
 ## Failure model
 

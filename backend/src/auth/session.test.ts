@@ -15,6 +15,7 @@ const baseConfig: AppConfig = {
   APP_PASSKEY: "interview-passkey",
   SESSION_TTL_HOURS: 8,
   BYOK_RETENTION_HOURS: 24,
+  BYOK_CLEANUP_INTERVAL_MINUTES: 60,
   TINDER_CLIENT_VERSION: "7.31.0",
 };
 

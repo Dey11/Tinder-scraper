@@ -1,11 +1,7 @@
 import type { Request, Response } from "express";
 import type { AccessLocals } from "../auth/middleware";
 import { getManagedProviderCredentials } from "../config";
-import {
-  deleteExpiredByokData,
-  getAllJobs,
-  getJobStatus,
-} from "../repository/search.repository";
+import { getAllJobs, getJobStatus } from "../repository/search.repository";
 import { startSearchJob } from "../services/job.service";
 import { getCachedJobResult } from "../services/job-result-cache";
 import {
@@ -112,7 +108,6 @@ export async function getJobs(
   _request: Request,
   response: Response<unknown, AccessLocals>,
 ): Promise<void> {
-  await deleteExpiredByokData();
   const jobs = await getAllJobs(response.locals.access.sessionId);
   response.status(200).json(jobs);
 }

@@ -1,6 +1,6 @@
 # Private access and BYOK plan
 
-Status: implemented; awaiting pull-request review and live credential verification
+Status: implemented; awaiting deployment target and live credential verification
 
 Last updated: 2026-08-29
 
@@ -102,7 +102,7 @@ Managed credentials come from validated backend environment variables. BYOK cred
 
 `Location`, `Profile`, and `Embedding` store `scopeId`. Profile uniqueness becomes `(scopeId, tinderId)`. Pinecone records and R2 object keys also include the scope.
 
-Managed records do not expire automatically. BYOK records receive the same 24-hour expiry. A cleanup module deletes expired BYOK jobs and indexed data without touching managed data.
+Managed records do not expire automatically. BYOK records receive the same 24-hour expiry. A separate worker runs at startup and hourly, deleting expired BYOK jobs and indexed data without touching managed data.
 
 ### Background work
 
@@ -184,6 +184,7 @@ Optional backend settings:
 - `TINDER_CLIENT_VERSION`, default `7.31.0`
 - `SESSION_TTL_HOURS`, default `8`
 - `BYOK_RETENTION_HOURS`, fixed to `24` unless deliberately changed
+- `BYOK_CLEANUP_INTERVAL_MINUTES`, default `60`
 
 ### Frontend host
 

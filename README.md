@@ -16,7 +16,7 @@ Every job route requires a signed session. Job reads are filtered by the browser
 
 ## Data handling
 
-- BYOK application records are isolated by session and expire from PostgreSQL after 24 hours.
+- BYOK application records are isolated by session. A dedicated worker removes expired PostgreSQL rows after 24 hours, with up to one cleanup interval of delay.
 - BYOK provider credentials are never written to PostgreSQL, logs, job records, cookies, or response bodies. They remain in the running job's memory.
 - R2 buckets can remain private. The application uses short-lived signed URLs for Replicate and result rendering; those URLs stay in process memory rather than PostgreSQL.
 - Images and vectors written into a BYOK user's own R2 and Pinecone accounts remain subject to that user's provider retention settings. Automatic later deletion is impossible without retaining their credentials, so the entrance flow states this explicitly.
@@ -81,6 +81,14 @@ The backend needs:
 - Cloudflare R2: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ACCESS_KEY_ID`, `CLOUDFLARE_SECRET_ACCESS_KEY`, `CLOUDFLARE_R2_BUCKET`.
 
 Generate `APP_SESSION_SECRET` independently from the human-entered passkey and make it at least 32 random characters. The Pinecone index must use 768 dimensions and cosine similarity. The R2 bucket should be private.
+
+## Coolify deployment
+
+Root [`compose.yaml`](compose.yaml) defines the production stack. Assign a domain only to the `frontend` service on its internal port 3000. The backend, retention worker, migration service, and PostgreSQL database have no host ports and must remain private.
+
+Coolify generates the database username and password from `SERVICE_USER_POSTGRES` and `SERVICE_PASSWORD_POSTGRES`. Set every required application and provider variable through Coolify's runtime environment settings. Do not mark provider credentials as build variables.
+
+The retention worker runs once at startup and then every `BYOK_CLEANUP_INTERVAL_MINUTES`, which defaults to 60. It deletes only expired BYOK PostgreSQL records; managed interview records do not expire. See the [Coolify deployment plan](docs/plans/coolify-compose-deployment.md).
 
 ## Verification
 
