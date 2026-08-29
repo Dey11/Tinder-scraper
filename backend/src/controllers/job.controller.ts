@@ -1,83 +1,113 @@
-import { Request, Response } from "express";
-import { jobInputSchema } from "../types/schema";
+import type { Request, Response } from "express";
+import type { AccessLocals } from "../auth/middleware";
+import { getManagedProviderCredentials } from "../config";
+import { getAllJobs, getJobStatus } from "../repository/search.repository";
 import { startSearchJob } from "../services/job.service";
-import { getJobStatus } from "../repository/search.repository";
-import { getAllJobs } from "../repository/search.repository";
+import { getCachedJobResult } from "../services/job-result-cache";
+import {
+  jobInputSchema,
+  providerCredentialsSchema,
+  searchRequestSchema,
+} from "../types/schema";
 
-// Create a new search job
-export async function searchJob(req: Request, res: Response) {
-  try {
-    const body = req.body;
+export async function searchJob(
+  request: Request,
+  response: Response<unknown, AccessLocals>,
+): Promise<void> {
+  const parsed = searchRequestSchema.safeParse(request.body);
+  if (!parsed.success) {
+    response.status(400).json({
+      message: "The search request is incomplete",
+      fields: parsed.error.flatten().fieldErrors,
+    });
+    return;
+  }
 
-    const validationResult = jobInputSchema.safeParse(body);
-    if (!validationResult.success) {
-      res.status(400).json({ error: validationResult.error.errors });
-      return;
+  const { credentials: suppliedCredentials, ...rawInput } = parsed.data;
+  const input = jobInputSchema.parse(rawInput);
+
+  const parsedCredentials = (() => {
+    if (response.locals.access.mode === "managed") {
+      try {
+        return getManagedProviderCredentials();
+      } catch {
+        return null;
+      }
     }
+    const result = providerCredentialsSchema.safeParse(suppliedCredentials);
+    return result.success ? result.data : null;
+  })();
 
-    const job = await startSearchJob(validationResult.data);
+  if (!parsedCredentials) {
+    response
+      .status(response.locals.access.mode === "managed" ? 503 : 400)
+      .json({
+        message:
+          response.locals.access.mode === "managed"
+            ? "Managed provider credentials are not configured"
+            : "Complete every provider credential",
+      });
+    return;
+  }
 
-    res.status(202).json({
+  try {
+    const job = await startSearchJob(
+      input,
+      response.locals.access,
+      parsedCredentials,
+    );
+
+    response.status(202).json({
       jobId: job.id,
       status: job.status,
-      message: "Job started successfully",
+      message: "Search started",
     });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Internal server error" });
+  } catch {
+    response.status(500).json({ message: "The search could not be created" });
   }
 }
 
-// Get job status
-export async function getJob(req: Request, res: Response) {
-  try {
-    const { jobId } = req.params;
-
-    if (!jobId) {
-      res.status(400).json({ message: "Job ID is required" });
-      return;
-    }
-
-    const job = await getJobStatus(jobId);
-
-    if (!job) {
-      res.status(404).json({ message: "Job not found" });
-      return;
-    }
-
-    res.status(200).json({
-      id: job.id,
-      status: job.status,
-      searchedName: job.searchedName,
-      location: job.location,
-      profilesScraped: job.Profile.length,
-      results:
-        job.status === "COMPLETED" ? JSON.parse(job.results as string) : null,
-      error: job.error,
-      createdAt: job.createdAt,
-    });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Internal server error" });
+export async function getJob(
+  request: Request,
+  response: Response<unknown, AccessLocals>,
+): Promise<void> {
+  const jobId = request.params.jobId;
+  if (typeof jobId !== "string" || !jobId) {
+    response.status(400).json({ message: "Job ID is required" });
+    return;
   }
+
+  const job = await getJobStatus(jobId, response.locals.access.sessionId);
+  if (!job) {
+    response.status(404).json({ message: "Job not found" });
+    return;
+  }
+
+  let results: unknown = null;
+  if (job.status === "COMPLETED") {
+    results = getCachedJobResult(job.id);
+  }
+
+  response.status(200).json({
+    id: job.id,
+    status: job.status,
+    searchedName: job.searchedName,
+    location: job.location,
+    profilesScraped: job.Profile.length,
+    results,
+    error:
+      job.error ??
+      (job.status === "COMPLETED" && !results
+        ? "Result links are no longer available after an application restart or session expiry"
+        : null),
+    createdAt: job.createdAt,
+  });
 }
 
-// Get all jobs (history)
-export async function getJobs(req: Request, res: Response) {
-  try {
-    const jobs = await getAllJobs();
-    res.status(200).json(
-      jobs.map((job) => ({
-        id: job.id,
-        searchedName: job.searchedName,
-        location: job.location,
-        status: job.status,
-        createdAt: job.createdAt,
-        // resultCount: job.resultIds.length,
-      }))
-    );
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ message: "Internal server error" });
-  }
+export async function getJobs(
+  _request: Request,
+  response: Response<unknown, AccessLocals>,
+): Promise<void> {
+  const jobs = await getAllJobs(response.locals.access.sessionId);
+  response.status(200).json(jobs);
 }

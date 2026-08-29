@@ -1,57 +1,37 @@
-import React from "react";
+/* eslint-disable @next/next/no-img-element */
 import { Card, CardContent } from "@/components/ui/Card";
 
-interface ImageMatch {
+type ImageMatch = {
   id: string;
   score: number;
-  values: any[];
-  metadata: {
-    age: number;
-    imageUrl: string;
-    location: string;
-    name: string;
-  };
-}
+  metadata: { age: number; imageUrl: string; location: string; name: string };
+};
 
-interface ImageMatchCardProps {
-  match: ImageMatch;
-}
-
-export function ImageMatchCard({ match }: ImageMatchCardProps) {
-  const matchPercentage = Math.round(match.score * 100);
-
+export function ImageMatchCard({ match }: { match: ImageMatch }) {
   return (
-    <Card className="flex h-full flex-col overflow-hidden">
-      <div className="relative h-80">
+    <Card className="h-full overflow-hidden border-white/10 bg-white/[0.045] py-0 shadow-none">
+      <div className="relative h-80 bg-zinc-900">
         <img
           src={match.metadata.imageUrl}
-          alt={`${match.metadata.name}'s photo`}
+          alt={`${match.metadata.name}'s profile`}
           className="h-full w-full object-cover"
           loading="lazy"
         />
-
-        <div className="absolute inset-0 flex flex-col justify-end bg-gradient-to-t from-black/60 via-transparent to-transparent p-4">
-          <div className="flex items-end justify-between">
-            <div>
-              <h3 className="text-xl font-bold text-white">
-                {match.metadata.name}, {match.metadata.age}
-              </h3>
-            </div>
-            <div className="rounded-full bg-rose-500 px-2 py-1 text-xs font-bold text-white">
-              {matchPercentage}% Similar
-            </div>
+        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/85 to-transparent p-5 pt-16">
+          <div className="flex items-end justify-between gap-3">
+            <h3 className="text-xl font-semibold text-white">
+              {match.metadata.name}, {match.metadata.age}
+            </h3>
+            <span className="rounded-full bg-rose-300 px-2.5 py-1 text-xs font-semibold text-zinc-950">
+              {Math.round(match.score * 100)}% similar
+            </span>
           </div>
         </div>
       </div>
-
-      <CardContent className="flex flex-1 flex-col">
-        <div className="mt-2 flex-1">
-          <p className="text-sm">Visual match based on provided photo</p>
-        </div>
-
-        <div className="mt-4 border-t pt-4 text-xs text-gray-500">
-          <p>Image ID: {match.id.substring(0, 10)}...</p>
-        </div>
+      <CardContent className="py-5">
+        <p className="text-sm text-zinc-400">
+          Visual similarity to the reference photo
+        </p>
       </CardContent>
     </Card>
   );

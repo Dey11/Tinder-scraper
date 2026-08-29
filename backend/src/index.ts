@@ -1,27 +1,21 @@
-import express from "express";
-import dotenv from "dotenv";
-import { router as jobRouter } from "./routes/jobs.route";
-import cors from "cors";
+import "dotenv/config";
+import { createApp } from "./app";
+import { getConfig } from "./config";
+import { prisma } from "./lib/prisma";
 
-dotenv.config();
-
-const app = express();
-const PORT = 3000;
-
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-app.use(
-  cors({
-    origin: "*", // need to be changed in prod
-  })
-);
-
-app.use("/api/v1", jobRouter);
-
-app.get("/", (req, res) => {
-  res.send("Hello World!");
+const config = getConfig();
+const app = createApp();
+const server = app.listen(config.PORT, () => {
+  console.log(`API listening on port ${config.PORT}`);
 });
 
-app.listen(PORT, () => {
-  console.log(`Server is running on http://localhost:${PORT}`);
-});
+async function shutdown(signal: string): Promise<void> {
+  console.log(`Received ${signal}; shutting down`);
+  server.close(async () => {
+    await prisma.$disconnect();
+    process.exit(0);
+  });
+}
+
+process.on("SIGINT", () => void shutdown("SIGINT"));
+process.on("SIGTERM", () => void shutdown("SIGTERM"));

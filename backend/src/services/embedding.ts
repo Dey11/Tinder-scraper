@@ -1,24 +1,19 @@
 import Replicate from "replicate";
-import dotenv from "dotenv";
 
-dotenv.config();
+const CLIP_MODEL =
+  "andreasjansson/clip-features:75b33f253f7714a281ad3e9b28f63e3232d583716ef6718f2e46641077ea040a";
 
-const replicate = new Replicate({
-  auth: process.env.REPLICATE_API_TOKEN,
-});
+export async function getEmbedding(
+  imageUrl: string,
+  replicateApiToken: string,
+): Promise<number[]> {
+  const replicate = new Replicate({ auth: replicateApiToken });
+  const output = (await replicate.run(CLIP_MODEL, {
+    input: { inputs: imageUrl },
+  })) as Array<{ embedding: number[] }>;
 
-export async function getEmbedding(imageUrl: string): Promise<number[]> {
-  const input = {
-    inputs: imageUrl,
-  };
-  // @ts-ignore
-  const output: {
-    embedding: number[];
-    input: string;
-  }[] = await replicate.run(
-    "andreasjansson/clip-features:75b33f253f7714a281ad3e9b28f63e3232d583716ef6718f2e46641077ea040a", // replicate model name
-    { input }
-  );
-
-  return output[0].embedding;
+  const embedding = output[0]?.embedding;
+  if (!embedding)
+    throw new Error("Replicate did not return an image embedding");
+  return embedding;
 }

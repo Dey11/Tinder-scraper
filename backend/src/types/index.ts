@@ -4,6 +4,7 @@ export interface ProfileBasic {
   tinderId: string | null;
   s_Id: string | null;
   bio: string;
+  photoUrls: string[];
 }
 
 export interface GeoLocation {
@@ -22,6 +23,8 @@ export interface ProfileInput {
   photos?: string[];
   locationId?: string;
   searchLogId?: string;
+  scopeId: string;
+  expiresAt?: Date;
 }
 
 export interface ProfileComplete {
@@ -35,6 +38,8 @@ export interface ProfileComplete {
   photoUrls: string[];
   createdAt: Date;
   updatedAt: Date;
+  scopeId: string;
+  expiresAt: Date | null;
 }
 
 export interface PineconeMatch {

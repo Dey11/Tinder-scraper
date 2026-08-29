@@ -1,81 +1,152 @@
-import { JobInput } from "../types/schema";
-import {
-  createSearchJob,
-  updateJobStatus,
-  updateJobResults,
-} from "../repository/search.repository";
-import { getTinderMatches, changeTinderLocation } from "./tinder";
-import { getEmbedding } from "./embedding";
+import axios from "axios";
+import type { AccessContext } from "../auth/session";
+import { getConfig } from "../config";
 import {
   checkLocationIndexed,
   fuzzySearch,
   getCoordinates,
 } from "../lib/utils";
-import { getAllProfilesByLocation } from "../repository/profile.repository";
-import { searchInPinecone } from "./pinecone";
 import { createLocationEntry } from "../repository/location.repository";
+import { getAllProfilesByLocation } from "../repository/profile.repository";
+import {
+  createSearchJob,
+  expiryForAccess,
+  updateJobResults,
+  updateJobStatus,
+} from "../repository/search.repository";
+import type { JobInput, ProviderCredentials } from "../types/schema";
+import { getEmbedding } from "./embedding";
+import { cacheJobResult } from "./job-result-cache";
+import { createSignedImageUrl } from "./object-storage";
+import { searchInPinecone } from "./pinecone";
+import { withTinderAccountLock } from "./tinder-account-lock";
+import { changeTinderLocation, getTinderMatches } from "./tinder";
 
-export async function startSearchJob(input: JobInput) {
-  const job = await createSearchJob(input);
+export async function startSearchJob(
+  input: JobInput,
+  access: AccessContext,
+  credentials: ProviderCredentials,
+) {
+  const config = getConfig();
+  const job = await createSearchJob(input, access, config.BYOK_RETENTION_HOURS);
 
-  // start processing in background
-  processJobAsync(job.id, input);
-
+  void processJob(job.id, input, access, credentials).catch(() => undefined);
   return job;
 }
 
-async function processJobAsync(jobId: string, input: JobInput) {
+function safeJobError(error: unknown): string {
+  if (axios.isAxiosError(error)) {
+    return error.response
+      ? `A provider request failed with status ${error.response.status}`
+      : "A provider request could not be completed";
+  }
+  if (
+    error instanceof Error &&
+    [
+      "Mapbox could not find that location",
+      "Replicate did not return an image embedding",
+    ].includes(error.message)
+  ) {
+    return error.message;
+  }
+  return "Search processing failed";
+}
+
+async function processJob(
+  jobId: string,
+  input: JobInput,
+  access: AccessContext,
+  credentials: ProviderCredentials,
+): Promise<void> {
   try {
-    // Update status to processing
     await updateJobStatus(jobId, "PROCESSING");
-
-    const { lat, lon } = await getCoordinates(input.location);
-
-    const indexedLocationId = await checkLocationIndexed(lat, lon);
-    let locationId = indexedLocationId;
+    const { lat, lon } = await getCoordinates(
+      input.location,
+      credentials.mapboxAccessToken,
+    );
+    let locationId = await checkLocationIndexed(lat, lon, access.scopeId);
+    const expiresAt = expiryForAccess(access, getConfig().BYOK_RETENTION_HOURS);
 
     if (!locationId) {
-      // If location is not indexed, change Tinder location and fetch matches
-      const changeLoc = await changeTinderLocation(lat, lon);
-
-      if (changeLoc?.status !== 200) {
-        throw new Error("Failed to change Tinder location");
-      }
-
-      const newLocationId = await createLocationEntry({
-        lat,
-        lon,
-        name: input.location,
-      });
-      locationId = newLocationId;
-
-      const matches = await getTinderMatches(locationId, jobId);
-
-      if (!matches) {
-        throw new Error("Failed to fetch Tinder matches");
-      }
+      locationId = await withTinderAccountLock(
+        credentials.tinderAuthToken,
+        async () => {
+          await changeTinderLocation(lat, lon, credentials);
+          const createdLocationId = await createLocationEntry(
+            { lat, lon, name: input.location },
+            access.scopeId,
+            expiresAt,
+          );
+          await getTinderMatches(
+            createdLocationId,
+            jobId,
+            access.scopeId,
+            expiresAt,
+            credentials,
+          );
+          return createdLocationId;
+        },
+      );
     }
 
-    // Run the search processes
-    const profiles = await getAllProfilesByLocation(locationId);
-    const nameMatches = await fuzzySearch(profiles, input.name);
+    const profiles = await getAllProfilesByLocation(locationId, access.scopeId);
+    const rawNameMatches = await fuzzySearch(profiles, input.name);
+    const inputEmbedding = await getEmbedding(
+      input.photos[0],
+      credentials.replicateApiToken,
+    );
+    const rawImageMatches = await searchInPinecone(
+      inputEmbedding,
+      locationId,
+      access.scopeId,
+      credentials,
+    );
 
-    let imageMatches = [];
-    const inputImgEmbedding = await getEmbedding(input.photos![0]);
-    imageMatches = await searchInPinecone(inputImgEmbedding, locationId);
+    const resultUrlLifetime = getConfig().SESSION_TTL_HOURS * 60 * 60;
+    const nameMatches = await Promise.all(
+      rawNameMatches.map(async (match) => ({
+        ...match,
+        item: {
+          ...match.item,
+          photoUrls: await Promise.all(
+            match.item.photoUrls.map((key) =>
+              createSignedImageUrl(key, credentials, resultUrlLifetime),
+            ),
+          ),
+        },
+      })),
+    );
+    const imageMatches = await Promise.all(
+      rawImageMatches.map(async (match) => {
+        const objectKey = match.metadata?.objectKey;
+        return {
+          ...match,
+          metadata: {
+            ...match.metadata,
+            imageUrl:
+              typeof objectKey === "string"
+                ? await createSignedImageUrl(
+                    objectKey,
+                    credentials,
+                    resultUrlLifetime,
+                  )
+                : "",
+          },
+        };
+      }),
+    );
 
-    // Update job with results
+    cacheJobResult(
+      jobId,
+      { nameMatches, imageMatches },
+      Date.now() + resultUrlLifetime * 1_000,
+    );
     await updateJobResults(jobId, {
-      nameMatches,
-      imageMatches,
+      nameMatches: rawNameMatches,
+      imageMatches: rawImageMatches,
     });
   } catch (error) {
-    // Update job with error if literally any error occurs
-    await updateJobStatus(
-      jobId,
-      "FAILED",
-      error instanceof Error ? error.message : "Unknown error"
-    );
+    await updateJobStatus(jobId, "FAILED", safeJobError(error));
     throw error;
   }
 }

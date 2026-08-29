@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Tinder Profile Search",
+  title: "Private Profile Search",
   description:
-    "Search for Tinder profiles by name, location, and photo similarity",
+    "Controlled-access profile search for approved research demonstrations",
 };
 
 export default function RootLayout({

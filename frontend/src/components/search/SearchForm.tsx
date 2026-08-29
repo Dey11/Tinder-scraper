@@ -1,20 +1,27 @@
 "use client";
 
-import React, { useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/label";
-import { Loader2 } from "lucide-react";
+import { createSearch, type AccessMode } from "@/lib/api";
+import type { ProviderCredentials } from "@/lib/provider-credentials";
 
-interface SearchFormValues {
+type SearchFormValues = {
   name: string;
   age: string;
   location: string;
   photo: string;
-}
+};
 
-export function SearchForm() {
+type SearchFormProps = {
+  mode: AccessMode;
+  credentials: ProviderCredentials | null;
+};
+
+export function SearchForm({ mode, credentials }: SearchFormProps) {
   const router = useRouter();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -25,122 +32,118 @@ export function SearchForm() {
     photo: "",
   });
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target;
-    setValues((prev) => ({ ...prev, [name]: value }));
-  };
+  function handleChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const { name, value } = event.target;
+    setValues((current) => ({ ...current, [name]: value }));
+  }
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setIsLoading(true);
     setError(null);
 
     try {
-      // Validate inputs
-      if (!values.name || !values.location || !values.photo || !values.age) {
-        throw new Error("Name, location, photo, and age are required");
+      if (mode === "byok" && !credentials) {
+        throw new Error(
+          "Your provider keys are no longer available in this browser",
+        );
       }
 
-      // Make API call to backend
-      const response = await fetch("http://localhost:3000/api/v1/search", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const job = await createSearch(
+        {
           name: values.name,
-          age: parseInt(values.age),
+          age: Number(values.age),
           location: values.location,
           photos: [values.photo],
-        }),
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        throw new Error(errorData.message || "Failed to start search");
-      }
-
-      const data = await response.json();
-
-      // Redirect to results page with the job ID
-      router.push(`/results/${data.jobId}`);
-    } catch (err: any) {
-      setError(err.message || "Something went wrong");
+        },
+        mode === "byok" ? (credentials ?? undefined) : undefined,
+      );
+      router.push(`/results/${job.jobId}`);
+    } catch (caught) {
+      setError(
+        caught instanceof Error
+          ? caught.message
+          : "The search could not be started",
+      );
     } finally {
       setIsLoading(false);
     }
-  };
+  }
 
   return (
-    <form onSubmit={handleSubmit} className="mx-auto max-w-md space-y-6">
-      <div className="space-y-4">
-        <div className="space-y-2">
+    <form onSubmit={handleSubmit} className="space-y-6">
+      <div className="grid gap-5 sm:grid-cols-2">
+        <div className="space-y-2 sm:col-span-2">
           <Label htmlFor="name">Name</Label>
           <Input
             id="name"
             name="name"
-            placeholder="Enter a name to search"
+            placeholder="Name to compare"
             value={values.name}
             onChange={handleChange}
             required
-            className="border-rose-200"
           />
         </div>
-
         <div className="space-y-2">
           <Label htmlFor="age">Age</Label>
           <Input
             id="age"
             name="age"
             type="number"
-            placeholder="Age"
+            placeholder="18–100"
             value={values.age}
             onChange={handleChange}
             min={18}
             max={100}
-            className="border-rose-200"
             required
           />
         </div>
-
         <div className="space-y-2">
           <Label htmlFor="location">Location</Label>
           <Input
             id="location"
             name="location"
-            placeholder="City, Country"
+            placeholder="City, country"
             value={values.location}
             onChange={handleChange}
             required
-            className="border-rose-200"
           />
         </div>
-
-        <div className="space-y-2">
-          <Label htmlFor="photo">Photo URL</Label>
+        <div className="space-y-2 sm:col-span-2">
+          <Label htmlFor="photo">Reference photo URL</Label>
           <Input
             id="photo"
             name="photo"
-            placeholder="http://example.com/photo.jpg"
+            type="url"
+            placeholder="https://example.com/photo.jpg"
             value={values.photo}
             onChange={handleChange}
+            aria-describedby="photo-help"
             required
-            className="border-rose-200"
           />
+          <p id="photo-help" className="text-xs leading-5 text-zinc-500">
+            Use a directly accessible HTTPS image URL.
+          </p>
         </div>
       </div>
 
       {error && (
-        <div className="rounded-md border border-red-200 bg-red-50 p-4">
-          <p className="text-sm text-red-600">{error}</p>
-        </div>
+        <p
+          role="alert"
+          className="rounded-lg border border-rose-300/20 bg-rose-300/10 p-3 text-sm text-rose-200"
+        >
+          {error}
+        </p>
       )}
 
-      <Button
-        type="submit"
-        className="w-full border border-x-2 border-b-5 border-rose-800 bg-gradient-to-r from-red-500 to-pink-600 transition-all delay-50 duration-50 hover:translate-y-0.5 hover:border-x-2 hover:border-b-2 hover:bg-gradient-to-r hover:from-pink-600 hover:to-red-500"
-        disabled={isLoading}
-      >
-        {isLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-        Start Search
+      <Button type="submit" className="w-full" disabled={isLoading}>
+        {isLoading && (
+          <LoaderCircle
+            className="animate-spin motion-reduce:animate-none"
+            aria-hidden="true"
+          />
+        )}
+        Start search
       </Button>
     </form>
   );
