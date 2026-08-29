@@ -1,136 +1,99 @@
-# Tinder Profile Search
+# Private Tinder Profile Search
 
-Tinder Profile Search is a prototype for finding profiles by name and photo similarity within a geographic area. A user supplies a name, an age, a location, and a public photo URL. The system creates an asynchronous search job, reuses recently indexed location data when possible, and otherwise retrieves profiles through Tinder's private API before returning text and image matches.
+This repository is a controlled-access research application for finding Tinder profiles by fuzzy name match and CLIP image similarity near a location. It contains a Next.js 16 frontend and an Express API that coordinates PostgreSQL, Mapbox, Tinder, private Cloudflare R2 storage, Replicate, and Pinecone.
 
-> [!WARNING]
-> This repository is not ready for public hosting. It has no user authentication or authorization, permissive CORS, in-process background work, hardcoded local API URLs, and no retention or deletion controls for personal data. It also depends on a manually acquired Tinder token and private API behavior that may change without notice. See [Hosting readiness](docs/hosting-readiness.md) before any deployment work.
+The repository owner has confirmed written Tinder permission for the intended interview use. That permission is specific to the owner and does not make the integration a public API or remove the need to protect Member Content.
 
-## What the product does
+## Access modes
 
-1. The frontend sends a name, location, and photo URL to the backend and receives a job ID.
-2. The backend geocodes the location with Mapbox.
-3. It reuses an indexed location if one was updated within seven days and is less than 100 km away.
-4. Otherwise, it changes the authenticated Tinder account's location, retrieves recommended profiles, stores their metadata and photos, generates CLIP embeddings, and indexes the embeddings.
-5. It searches profiles from the selected location with Fuse.js name matching and returns the five closest Pinecone image matches.
-6. The results page polls the job every five seconds until it completes or fails.
+The first screen offers three paths:
 
-The age field shown in the UI is currently not used by the backend. A new-location indexing run also randomly likes or passes each retrieved profile, so it changes the state of the Tinder account.
+- **Interview access:** an environment-controlled passkey creates a signed, HTTP-only managed session. Provider keys remain on the server. Changing `APP_PASSKEY` immediately invalidates existing managed sessions.
+- **Use your own keys:** no interview passkey is needed. Users supply Tinder, Mapbox, Replicate, Pinecone, and R2 credentials, which are stored only in that browser's localStorage and sent only when a search begins.
+- **Read-only demo:** visible but disabled until a privacy-reviewed fixture dataset is available.
 
-## Repository map
+Every job route requires a signed session. Job reads are filtered by the browser session, so knowing a job ID is not sufficient to retrieve it.
+
+## Data handling
+
+- BYOK application records are isolated by session and expire from PostgreSQL after 24 hours.
+- BYOK provider credentials are never written to PostgreSQL, logs, job records, cookies, or response bodies. They remain in the running job's memory.
+- R2 buckets can remain private. The application uses short-lived signed URLs for Replicate and result rendering; those URLs stay in process memory rather than PostgreSQL.
+- Images and vectors written into a BYOK user's own R2 and Pinecone accounts remain subject to that user's provider retention settings. Automatic later deletion is impossible without retaining their credentials, so the entrance flow states this explicitly.
+- The indexer does not like or pass profiles. It changes the authorized Tinder account's location and reads recommendations.
+
+## Architecture
 
 ```text
-.
-├── backend/                 Express API and asynchronous indexing/search workflow
-│   ├── prisma/              PostgreSQL schema
-│   └── src/
-│       ├── controllers/     HTTP request handling
-│       ├── repository/      Prisma data access
-│       ├── services/        Tinder, R2, Replicate, Pinecone, and job orchestration
-│       └── types/           Runtime input schema and TypeScript types
-├── frontend/                Next.js App Router interface
-├── docs/                    Architecture and hosting notes
-└── image.png                Original architecture sketch
+browser
+  │ same-origin HTTPS
+  ▼
+Next.js 16
+  ├── access and search UI
+  └── /api/* server proxy
+          ▼
+       Express
+          ├── signed access sessions and rate limits
+          ├── session-owned jobs
+          ├── provider adapters
+          └── PostgreSQL
+                ├── Mapbox / Tinder
+                ├── private R2 / Replicate
+                └── Pinecone namespace per data scope
 ```
 
-More detail:
+See [architecture](docs/architecture.md), [hosting readiness](docs/hosting-readiness.md), and the [private access plan](docs/plans/private-access-and-byok.md).
 
-- [Architecture and data flow](docs/architecture.md)
-- [Backend setup and API](backend/README.md)
-- [Frontend setup and behavior](frontend/README.md)
-- [Hosting readiness](docs/hosting-readiness.md)
+## Local development
 
-## Technology
-
-- Next.js 15, React 19, TypeScript, and Tailwind CSS 4
-- Express 5 and Zod
-- PostgreSQL and Prisma
-- Pinecone for 768-dimensional image vectors
-- Cloudflare R2 for copied profile photos
-- Replicate's CLIP feature model for image embeddings
-- Mapbox geocoding
-- Tinder's private web API
-
-## Local setup
-
-The repository has separate pnpm projects and no root package scripts. The existing lockfiles should be treated as authoritative.
-
-### 1. Start PostgreSQL
-
-```bash
-cd backend
-docker compose up -d db
-```
-
-The compose file exposes PostgreSQL on `localhost:5432` with development-only credentials.
-
-### 2. Configure and build the backend
+Requirements: Node.js 20.9 or newer, pnpm, Docker, and the provider resources listed below.
 
 ```bash
 cd backend
 cp .env.example .env
 pnpm install --frozen-lockfile
+docker compose up -d db
 pnpm exec prisma generate
-pnpm exec prisma db push
-pnpm exec tsc
-node dist/index.js
+pnpm exec prisma migrate deploy
+pnpm dev
 ```
 
-Fill every external-service value in `backend/.env` before starting the API. The backend currently listens on port `3000`; although `PORT` appears in the example environment file, the source does not read it.
-
-The Pinecone index named `face-embeddings` and the R2 bucket named `faces` must already exist. See [backend/README.md](backend/README.md) for their expected configuration.
-
-### 3. Start the frontend on a different port
+In another shell:
 
 ```bash
 cd frontend
+cp .env.example .env.local
 pnpm install --frozen-lockfile
 pnpm dev -- --port 3001
 ```
 
-Open `http://localhost:3001`. Port `3001` is required locally because the frontend currently calls the API at `http://localhost:3000` and both applications otherwise default to port `3000`.
+Open `http://localhost:3001`. The frontend proxy uses `BACKEND_INTERNAL_URL=http://localhost:3000`; the browser never needs the backend origin.
 
-## Environment variables
+## Managed-mode configuration
 
-All backend secrets belong in `backend/.env`, which is ignored by Git.
+The backend needs:
 
-| Variable | Purpose | Current behavior |
-| --- | --- | --- |
-| `DATABASE_URL` | PostgreSQL connection string | Required by Prisma |
-| `TINDER_AUTH_TOKEN` | Tinder `X-Auth-Token` value | Required for location changes and profile retrieval |
-| `MAPBOX_ACCESS_TOKEN` | Forward geocoding | Required for every search |
-| `CLOUDFLARE_ACCOUNT_ID` | R2 endpoint construction | Required when indexing a new location |
-| `CLOUDFLARE_ACCESS_KEY_ID` | R2 access | Required when indexing a new location |
-| `CLOUDFLARE_SECRET_ACCESS_KEY` | R2 access | Required when indexing a new location |
-| `CLOUDFLARE_PUBLIC_URL` | Public base URL for stored images | Returned in results and sent to Replicate |
-| `PINECONE_API_KEY` | Vector upsert and query access | Required at backend startup |
-| `REPLICATE_API_TOKEN` | CLIP embedding generation | Required for every image search |
-| `PORT` | Intended API port | Present in `.env.example`, but currently ignored |
+- application: `DATABASE_URL`, `FRONTEND_ORIGIN`, `APP_SESSION_SECRET`, `APP_PASSKEY`;
+- Tinder: `TINDER_AUTH_TOKEN` and optional `TINDER_CLIENT_VERSION` (defaults to `7.31.0`);
+- Mapbox: `MAPBOX_ACCESS_TOKEN`;
+- Replicate: `REPLICATE_API_TOKEN`;
+- Pinecone: `PINECONE_API_KEY`, `PINECONE_INDEX_NAME`;
+- Cloudflare R2: `CLOUDFLARE_ACCOUNT_ID`, `CLOUDFLARE_ACCESS_KEY_ID`, `CLOUDFLARE_SECRET_ACCESS_KEY`, `CLOUDFLARE_R2_BUCKET`.
 
-Never commit populated environment files or tokens.
+Generate `APP_SESSION_SECRET` independently from the human-entered passkey and make it at least 32 random characters. The Pinecone index must use 768 dimensions and cosine similarity. The R2 bucket should be private.
 
-## Current API
+## Verification
 
-All API routes are mounted at `/api/v1`.
+```bash
+cd backend
+pnpm exec prisma generate
+pnpm typecheck
+pnpm test
+pnpm build
 
-| Method | Route | Purpose |
-| --- | --- | --- |
-| `POST` | `/api/v1/search` | Validate input, create a search job, and return `202` with its ID |
-| `GET` | `/api/v1/:jobId` | Return one job's status and completed results |
-| `GET` | `/api/v1/` | Return job history |
-| `GET` | `/` | Return the placeholder text `Hello World!` |
-
-Example search request:
-
-```json
-{
-  "name": "Example",
-  "location": "City, Country",
-  "photos": ["https://example.com/photo.jpg"]
-}
+cd ../frontend
+pnpm lint
+pnpm build
 ```
 
-The backend schema currently accepts any strings and does not reject an empty `photos` array, but the implementation requires at least one publicly retrievable image URL.
-
-## Development status
-
-This is an early prototype with no automated tests and minimal package scripts. It demonstrates the core indexing and search flow, but it should be treated as an internal research system until the security, privacy, reliability, and deployment blockers in [docs/hosting-readiness.md](docs/hosting-readiness.md) are resolved.
+No deployment or DNS change is included. Search work still runs inside one API process; a restart can fail an in-flight BYOK job because its credentials are intentionally not persisted. This is acceptable for a small interview demo, not for a scaled or durable service.

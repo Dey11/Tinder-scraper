@@ -1,102 +1,49 @@
 # Architecture and data flow
 
-## System boundary
+## Boundary
 
-The repository contains two deployable applications and depends on six external systems:
+The browser talks only to the Next.js origin. A server route proxies `/api/*` to the internal Express service. Express is the security and orchestration boundary; direct knowledge of a job ID never grants access.
 
 ```text
-Browser
-  │ create job / poll status
-  ▼
-Next.js frontend ─────────────► Express API
-                                  ├── PostgreSQL (state and metadata)
-                                  ├── Mapbox (location geocoding)
-                                  ├── Tinder private API (location and recommendations)
-                                  ├── Cloudflare R2 (copied profile photos)
-                                  ├── Replicate (CLIP embeddings)
-                                  └── Pinecone (vector index and similarity search)
+Browser ──same-origin──► Next.js ──internal HTTP──► Express
+                                                   ├── PostgreSQL
+                                                   ├── Mapbox
+                                                   ├── Tinder
+                                                   ├── private R2
+                                                   ├── Replicate
+                                                   └── Pinecone
 ```
 
-The frontend is a browser client, not a backend-for-frontend. It calls the Express API directly. The Express process also performs all background indexing and search work; there is no separate worker or queue.
+## Access model
+
+`POST /api/v1/access/passkey` verifies `APP_PASSKEY` with a constant-time digest comparison. A successful response sets a signed, HTTP-only, SameSite=Strict cookie. Managed claims carry a hash of the active passkey, so changing the environment value invalidates prior sessions immediately.
+
+`POST /api/v1/access/byok` issues the same kind of signed session without the interview passkey. That session is useful only with a complete provider credential set in the search-creation request. Credentials are validated and passed to adapters in the in-memory job closure; no persistence model accepts them.
+
+Both modes receive a random session ID. Every job read and history query filters on that ID. Managed profile data shares the `managed` scope for location-index reuse, while jobs remain private to the browser session. BYOK scopes include their session ID, isolating PostgreSQL rows, Pinecone namespaces, and R2 key prefixes.
 
 ## Search sequence
 
-1. `POST /api/v1/search` validates `name`, `location`, and `photos` with Zod.
-2. The API inserts a `SearchLog` in `PENDING` state.
-3. It starts `processJobAsync` without awaiting it and returns `202` with the job ID.
-4. The background function marks the job `PROCESSING` and geocodes the location.
-5. It loads locations updated within seven days and chooses the closest one within 100 km.
-6. If there is no reusable location, it:
-   - changes the Tinder account's location;
-   - creates a `Location` row;
-   - fetches one recommendations response;
-   - skips profiles whose Tinder ID is already stored;
-   - creates each new profile, then copies and embeds each photo;
-   - writes each vector and its metadata to Pinecone;
-   - updates the profile with its R2 photo URLs;
-   - randomly likes or passes that Tinder recommendation after a one-to-four-second delay.
-7. It loads every profile associated with the chosen location and fuzzy-searches names.
-8. It embeds the submitted photo URL and queries Pinecone for five matches in that location.
-9. It serializes both result sets into `SearchLog.results` and marks the job `COMPLETED`.
-10. Any caught workflow error marks the job `FAILED`; the function then rethrows it.
+1. The browser submits one search to `POST /api/v1/jobs/search`. BYOK mode includes credentials from localStorage in this request only.
+2. Express validates the input and credentials, inserts a session-owned `SearchLog`, and returns `202`.
+3. The in-process job geocodes the location with Mapbox and looks for a fresh location in the current data scope.
+4. If no index can be reused, the Tinder account lock serializes `POST /v2/meta` and `GET /v2/recs/core` for that token.
+5. Profile images are copied into a private R2 prefix. A 15-minute signed URL is sent to the pinned Replicate CLIP model.
+6. Embeddings are written to the scope's Pinecone namespace. PostgreSQL stores R2 object keys, not public URLs.
+7. Fuse.js finds name matches and Pinecone returns five image matches for the location.
+8. The job persists raw object keys and vector metadata, while signed result URLs remain only in an in-memory result cache for the session lifetime. It then becomes `COMPLETED`.
+9. The frontend polls the session-owned result every five seconds. Provider keys are not resent.
 
-The frontend polls the job route every five seconds. It stops after `COMPLETED`, `FAILED`, or a fetch error.
+The indexer never likes or passes a profile.
 
-## Code boundaries
+## Persistence and retention
 
-### Frontend
+`SearchLog` stores `sessionId`, `scopeId`, access mode, and optional expiry. `Location`, `Profile`, and `Embedding` store the data scope and optional expiry. Profile uniqueness is `(scopeId, tinderId)`. Pinecone uses the same scope as a namespace; R2 object keys begin with the encoded scope.
 
-- `src/app/page.tsx`: search-page composition.
-- `src/components/search/SearchForm.tsx`: form state, validation, API submission, and redirect.
-- `src/app/results/[id]/page.tsx`: job polling and result-page state.
-- `src/components/results/`: status and result presentation.
-- `src/components/ui/`: shared local primitives.
+Expired BYOK PostgreSQL jobs and location graphs are deleted opportunistically when history is read. Production should also schedule the same cleanup independently. User-owned R2 objects and Pinecone vectors remain in the user's accounts because later cleanup cannot authenticate without violating the localStorage-only credential rule.
 
-### Backend
+## Failure model
 
-- `src/index.ts`: Express construction, middleware, route mounting, and process startup.
-- `src/routes/` and `src/controllers/`: HTTP transport boundary.
-- `src/services/job.service.ts`: use-case orchestration.
-- `src/services/tinder.ts`: Tinder adapter and profile-ingestion loop.
-- `src/services/embedding.ts`, `pinecone.ts`, and `object-storage.ts`: external model, vector, and object-storage adapters.
-- `src/repository/`: persistence operations through Prisma.
-- `src/lib/utils.ts`: geocoding, location proximity, delay, and fuzzy matching.
-- `src/types/schema.ts`: runtime request validation.
+Search work is not durable. A restart may leave a job pending or processing, loses BYOK credentials permanently, and invalidates cached signed image links for completed jobs. The workflow also crosses PostgreSQL, R2, Replicate, and Pinecone without a transaction, so partial provider records can remain after a failure.
 
-## Data ownership
-
-PostgreSQL is the job and metadata system of record. R2 owns copied image objects. Pinecone owns vectors and duplicates enough metadata to render an image match (`name`, `age`, `imageUrl`, and location ID).
-
-The cross-system identifiers are:
-
-| Identifier | Origin | Used by |
-| --- | --- | --- |
-| `SearchLog.id` | PostgreSQL UUID | polling URL and profile ingestion tracking |
-| `Location.id` | PostgreSQL UUID | profile relation and Pinecone location filter |
-| `Profile.tinderId` | Tinder | deduplication and embedding relation |
-| `Embedding.vectorId` | `<tinderId>-<photo-index>` | Pinecone record ID |
-| R2 object key | Tinder ID and photo index | public image URL |
-
-There is no transaction spanning PostgreSQL, R2, Replicate, and Pinecone. A partial failure can therefore leave objects or vectors without a fully completed profile/job workflow.
-
-## Important behavior and mismatches
-
-- The frontend requires an age but the backend drops it; there is no age filtering.
-- The backend schema permits an empty photo array, while the job service assumes `photos[0]` exists.
-- A reused location does not refresh its timestamp, so its seven-day freshness remains tied to the original location row update.
-- A Tinder profile can belong to only one `Location`, despite being discoverable from multiple nearby searches.
-- Job progress is inferred from profiles related to the job, while the UI converts it to a percentage using a fixed expectation of 18 profiles.
-- The root endpoint is placeholder text rather than an infrastructure health check.
-- `PORT` is documented in the example environment file but ignored by the server.
-- The architecture sketch in `image.png` remains useful conceptually, but this document reflects the executable source when they differ.
-
-## Failure characteristics
-
-- A process restart can strand `PENDING` or `PROCESSING` jobs because work is not durable.
-- Multiple requests can change the same Tinder account location and process profiles concurrently.
-- An error after an R2 upload or Pinecone upsert has no compensating cleanup.
-- Tinder errors are mostly collapsed to `false`, so job errors lose upstream detail.
-- The background function rethrows after marking a job failed, which may surface as an unhandled rejection depending on runtime behavior.
-- Search history and individual results are readable without authentication.
-
-These characteristics are acceptable only for controlled prototype use. They define the main architecture work required before hosting.
+This is an explicit interview-demo tradeoff. A durable worker requires either encrypted temporary credential storage or a different browser-mediated protocol.
