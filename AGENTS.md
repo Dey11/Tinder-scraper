@@ -36,6 +36,7 @@ User instructions take precedence, followed by this file and then global instruc
 - The repository has two independent pnpm projects and no root package manifest. Preserve `pnpm-lock.yaml` files and use `pnpm install --frozen-lockfile` within the relevant directory.
 - Local PostgreSQL is defined by `backend/docker-compose.yaml`. Use only this project's Compose resources; do not remove unrelated Docker resources.
 - Production hosting is defined by root `compose.yaml`. Only `frontend` may receive a public domain; `backend`, `retention`, `migrate`, and `postgres` must remain private Compose services.
+- Keep `SERVICE_PASSWORD_POSTGRES_URLENCODED` synchronized with the percent-encoded `SERVICE_PASSWORD_POSTGRES`; Prisma uses the encoded value while PostgreSQL receives the raw password.
 - Generate Prisma Client with `pnpm exec prisma generate`; runtime code imports it from `@prisma/client`.
 - Use `pnpm exec prisma migrate deploy` for an authorized database target. Never use `db push` against hosted data.
 - Use the backend scripts: `pnpm dev`, `pnpm typecheck`, `pnpm test`, `pnpm build`, and `pnpm start`. `PORT` defaults to `3000`.

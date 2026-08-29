@@ -38,7 +38,7 @@ The repository already has production Dockerfiles and same-origin frontend proxy
 4. `retention` uses the backend container build, runs once at startup and hourly thereafter, and deletes only expired BYOK rows and scopes.
 5. `frontend` proxies `/api/*` to `http://backend:3000` and is the only service assigned a Coolify domain.
 
-Coolify generates the PostgreSQL username and password through `SERVICE_USER_POSTGRES` and `SERVICE_PASSWORD_POSTGRES`. Secrets remain runtime variables and never enter an image build. `MANAGED_ACCESS_ENABLED=false` permits a BYOK-only launch without server-owned provider credentials; the API and entrance screen keep interview access unavailable until the flag and complete provider set are present.
+Coolify generates the PostgreSQL username and password through `SERVICE_USER_POSTGRES` and `SERVICE_PASSWORD_POSTGRES`. `SERVICE_PASSWORD_POSTGRES_URLENCODED` contains the percent-encoded form used only in Prisma connection URLs, preventing reserved characters in a strong database password from changing URL semantics. Secrets remain runtime variables and never enter an image build. `MANAGED_ACCESS_ENABLED=false` permits a BYOK-only launch without server-owned provider credentials; the API and entrance screen keep interview access unavailable until the flag and complete provider set are present.
 
 ## Alternatives considered
 

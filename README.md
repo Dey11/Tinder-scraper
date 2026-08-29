@@ -88,7 +88,7 @@ For a BYOK-only deployment, set `MANAGED_ACCESS_ENABLED=false`. Managed provider
 
 Root [`compose.yaml`](compose.yaml) defines the production stack. Assign a domain only to the `frontend` service on its internal port 3000. The backend, retention worker, migration service, and PostgreSQL database have no host ports and must remain private.
 
-Coolify generates the database username and password from `SERVICE_USER_POSTGRES` and `SERVICE_PASSWORD_POSTGRES`. Set application variables and any enabled managed-provider variables through Coolify's runtime environment settings. Do not mark provider credentials as build variables.
+Coolify generates the database username and password from `SERVICE_USER_POSTGRES` and `SERVICE_PASSWORD_POSTGRES`. Set `SERVICE_PASSWORD_POSTGRES_URLENCODED` to the percent-encoded form of that same password so reserved characters remain valid in Prisma's connection URL. Set application variables and any enabled managed-provider variables through Coolify's runtime environment settings. Do not mark provider credentials as build variables.
 
 The retention worker runs once at startup and then every `BYOK_CLEANUP_INTERVAL_MINUTES`, which defaults to 60. It deletes only expired BYOK PostgreSQL records; managed interview records do not expire. See the [Coolify deployment plan](docs/plans/coolify-compose-deployment.md).
 
