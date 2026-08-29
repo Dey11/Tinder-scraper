@@ -26,7 +26,7 @@ Do not expose it until the exact provider, subdomain, project, database, and sec
 1. Name the hosting provider, exact project/application, subdomain, and DNS owner. No production target is authorized by this pull request.
 2. Provision PostgreSQL and run `pnpm exec prisma migrate deploy` as an explicit release step.
 3. Create a private R2 bucket and a 768-dimensional cosine Pinecone index for managed mode.
-4. Supply the managed credentials listed in the root README through the host's secret store.
+4. Set `NODE_ENV=production`, set `FRONTEND_ORIGIN` to the exact HTTPS subdomain, and supply the managed credentials listed in the root README through the host's secret store.
 5. Verify `GET /v2/recs/core` with the authorized Tinder token and capture only a redacted response shape. Then perform one explicitly authorized location test.
 6. Confirm the host's request timeout permits the fast `202` response and that the API process is not suspended while its in-process job runs.
 7. Add a scheduled PostgreSQL cleanup invocation rather than relying only on opportunistic cleanup.

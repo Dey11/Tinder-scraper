@@ -17,6 +17,8 @@ pnpm start
 
 Copy `.env.example` to `.env` for local development. `APP_SESSION_SECRET` must contain at least 32 characters. Managed interview mode also requires `APP_PASSKEY` and every provider credential. BYOK mode can issue a session without managed credentials, but each search must include a complete user-owned provider set.
 
+Set `NODE_ENV=production` on a hosted runtime. That enables Secure cookies and makes the exact `FRONTEND_ORIGIN` check mandatory even when an Origin header is absent.
+
 The checked-in migration is a fresh baseline because the prototype previously used only `prisma db push`. Point a hosted deployment at a new database. An existing prototype database must be backed up and intentionally baselined or migrated; do not run the initial migration over its existing tables.
 
 ## Routes
