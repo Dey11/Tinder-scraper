@@ -8,7 +8,7 @@ The repository owner has confirmed written Tinder permission for the intended in
 
 The first screen offers three paths:
 
-- **Interview access:** an environment-controlled passkey creates a signed, HTTP-only managed session. Provider keys remain on the server. Changing `APP_PASSKEY` and restarting or redeploying the API invalidates every existing managed session.
+- **Interview access:** when `MANAGED_ACCESS_ENABLED=true` and the complete managed provider set is configured, an environment-controlled passkey creates a signed, HTTP-only managed session. Provider keys remain on the server. Disabling managed access or changing `APP_PASSKEY` invalidates existing managed sessions.
 - **Use your own keys:** no interview passkey is needed. Users supply Tinder, Mapbox, Replicate, Pinecone, and R2 credentials, which are stored only in that browser's localStorage and sent only when a search begins.
 - **Read-only demo:** visible but disabled until a privacy-reviewed fixture dataset is available.
 
@@ -71,7 +71,7 @@ Open `http://localhost:3001`. The frontend proxy uses `BACKEND_INTERNAL_URL=http
 
 ## Managed-mode configuration
 
-The backend needs:
+The backend needs `MANAGED_ACCESS_ENABLED=true` plus:
 
 - application: `NODE_ENV=production`, `DATABASE_URL`, `FRONTEND_ORIGIN`, `APP_SESSION_SECRET`, `APP_PASSKEY`;
 - Tinder: `TINDER_AUTH_TOKEN` and optional `TINDER_CLIENT_VERSION` (defaults to `7.31.0`);
@@ -82,11 +82,13 @@ The backend needs:
 
 Generate `APP_SESSION_SECRET` independently from the human-entered passkey and make it at least 32 random characters. The Pinecone index must use 768 dimensions and cosine similarity. The R2 bucket should be private.
 
+For a BYOK-only deployment, set `MANAGED_ACCESS_ENABLED=false`. Managed provider variables and `APP_PASSKEY` may then be empty; the interview card remains visible but disabled. BYOK users still have to supply their complete provider set in their own browser.
+
 ## Coolify deployment
 
 Root [`compose.yaml`](compose.yaml) defines the production stack. Assign a domain only to the `frontend` service on its internal port 3000. The backend, retention worker, migration service, and PostgreSQL database have no host ports and must remain private.
 
-Coolify generates the database username and password from `SERVICE_USER_POSTGRES` and `SERVICE_PASSWORD_POSTGRES`. Set every required application and provider variable through Coolify's runtime environment settings. Do not mark provider credentials as build variables.
+Coolify generates the database username and password from `SERVICE_USER_POSTGRES` and `SERVICE_PASSWORD_POSTGRES`. Set application variables and any enabled managed-provider variables through Coolify's runtime environment settings. Do not mark provider credentials as build variables.
 
 The retention worker runs once at startup and then every `BYOK_CLEANUP_INTERVAL_MINUTES`, which defaults to 60. It deletes only expired BYOK PostgreSQL records; managed interview records do not expire. See the [Coolify deployment plan](docs/plans/coolify-compose-deployment.md).
 

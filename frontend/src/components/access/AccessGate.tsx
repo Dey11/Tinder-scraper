@@ -24,6 +24,7 @@ export function AccessGate() {
   const [loading, setLoading] = useState(true);
   const [view, setView] = useState<View>("choose");
   const [mode, setMode] = useState<AccessMode | null>(null);
+  const [managedAccessAvailable, setManagedAccessAvailable] = useState(false);
   const [credentials, setCredentials] = useState<ProviderCredentials | null>(
     null,
   );
@@ -32,6 +33,7 @@ export function AccessGate() {
     void getSession()
       .then((session) => {
         const storedCredentials = loadProviderCredentials();
+        setManagedAccessAvailable(session.managedAccessAvailable);
         setCredentials(storedCredentials);
         if (session.authenticated) {
           if (session.mode === "byok" && !storedCredentials) {
@@ -126,10 +128,19 @@ export function AccessGate() {
       <div className="mt-12 grid gap-4 md:grid-cols-3">
         <ModeCard
           title="Interview access"
-          description="Use the temporary passkey supplied during an interview."
-          detail="Provider keys stay on the server. Rotating the passkey ends existing interview sessions."
-          action="Enter passkey"
+          description={
+            managedAccessAvailable
+              ? "Use the temporary passkey supplied during an interview."
+              : "The interviewer-managed environment is not active yet."
+          }
+          detail={
+            managedAccessAvailable
+              ? "Provider keys stay on the server. Rotating the passkey ends existing interview sessions."
+              : "It will become available after an authorized Tinder token is configured."
+          }
+          action={managedAccessAvailable ? "Enter passkey" : "Unavailable"}
           icon={LockKeyhole}
+          disabled={!managedAccessAvailable}
           onSelect={() => setView("managed")}
         />
         <ModeCard

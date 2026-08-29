@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { z } from "zod";
-import { getConfig } from "../config";
+import { getConfig, isManagedAccessAvailable } from "../config";
 import {
   clearSessionCookie,
   createSessionToken,
@@ -18,21 +18,22 @@ export function createManagedSession(
   response: Response,
 ): void {
   const config = getConfig();
+  const managedPasskey = config.APP_PASSKEY;
   const parsed = passkeyRequestSchema.safeParse(request.body);
+
+  if (!isManagedAccessAvailable(config) || !managedPasskey) {
+    response
+      .status(503)
+      .json({ message: "Managed interview access is not available" });
+    return;
+  }
 
   if (!parsed.success) {
     response.status(400).json({ message: "Enter the interview passkey" });
     return;
   }
 
-  if (!config.APP_PASSKEY) {
-    response
-      .status(503)
-      .json({ message: "Managed interview access is not configured" });
-    return;
-  }
-
-  if (!passkeysMatch(parsed.data.passkey, config.APP_PASSKEY)) {
+  if (!passkeysMatch(parsed.data.passkey, managedPasskey)) {
     response.status(401).json({ message: "The passkey is not valid" });
     return;
   }
@@ -43,6 +44,7 @@ export function createManagedSession(
     authenticated: true,
     mode: session.context.mode,
     expiresAt: session.context.expiresAt,
+    managedAccessAvailable: true,
   });
 }
 
@@ -55,13 +57,19 @@ export function createByokSession(_request: Request, response: Response): void {
     mode: session.context.mode,
     expiresAt: session.context.expiresAt,
     retentionHours: config.BYOK_RETENTION_HOURS,
+    managedAccessAvailable: isManagedAccessAvailable(config),
   });
 }
 
 export function getSession(request: Request, response: Response): void {
-  const access = readAccessContext(request, getConfig());
+  const config = getConfig();
+  const managedAccessAvailable = isManagedAccessAvailable(config);
+  const access = readAccessContext(request, config);
   if (!access) {
-    response.status(200).json({ authenticated: false });
+    response.status(200).json({
+      authenticated: false,
+      managedAccessAvailable,
+    });
     return;
   }
 
@@ -69,6 +77,7 @@ export function getSession(request: Request, response: Response): void {
     authenticated: true,
     mode: access.mode,
     expiresAt: access.expiresAt,
+    managedAccessAvailable,
   });
 }
 

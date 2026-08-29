@@ -1,6 +1,6 @@
 # Coolify Compose deployment
 
-Status: implementation complete; deployment blocked on target and credentials
+Status: Coolify application configured; BYOK-only deployment pending
 
 Last updated: 2026-08-29
 
@@ -38,7 +38,7 @@ The repository already has production Dockerfiles and same-origin frontend proxy
 4. `retention` uses the backend container build, runs once at startup and hourly thereafter, and deletes only expired BYOK rows and scopes.
 5. `frontend` proxies `/api/*` to `http://backend:3000` and is the only service assigned a Coolify domain.
 
-Coolify generates the PostgreSQL username and password through `SERVICE_USER_POSTGRES` and `SERVICE_PASSWORD_POSTGRES`. Provider values are required runtime variables and never enter an image build.
+Coolify generates the PostgreSQL username and password through `SERVICE_USER_POSTGRES` and `SERVICE_PASSWORD_POSTGRES`. Secrets remain runtime variables and never enter an image build. `MANAGED_ACCESS_ENABLED=false` permits a BYOK-only launch without server-owned provider credentials; the API and entrance screen keep interview access unavailable until the flag and complete provider set are present.
 
 ## Alternatives considered
 
@@ -64,4 +64,4 @@ Coolify generates the PostgreSQL username and password through `SERVICE_USER_POS
 
 ## Current status
 
-Repository work is verified locally, including a fresh migration, an expired-record cleanup check, and a private frontend-to-backend proxy smoke test. Deployment still needs the exact Coolify project/environment, a Tinder token, bucket-scoped R2 S3 credentials, and DNS authority for the selected `sdey.me` hostname.
+The isolated Coolify project, production environment, Compose application, runtime secrets, and `tinder-demo.sdey.me` frontend mapping are configured. The initial launch is intentionally BYOK-only because no authorized managed Tinder token is available. Repository work is verified locally, including a fresh migration, an expired-record cleanup check, and a private frontend-to-backend proxy smoke test. Public HTTPS still requires DNS authority for `sdey.me`; the available Cloudflare token cannot see that zone.

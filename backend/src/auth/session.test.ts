@@ -13,10 +13,20 @@ const baseConfig: AppConfig = {
   FRONTEND_ORIGIN: "http://localhost:3001",
   APP_SESSION_SECRET: "a-session-secret-that-is-longer-than-32-characters",
   APP_PASSKEY: "interview-passkey",
+  MANAGED_ACCESS_ENABLED: true,
   SESSION_TTL_HOURS: 8,
   BYOK_RETENTION_HOURS: 24,
   BYOK_CLEANUP_INTERVAL_MINUTES: 60,
   TINDER_CLIENT_VERSION: "7.31.0",
+  TINDER_AUTH_TOKEN: "tinder-token",
+  MAPBOX_ACCESS_TOKEN: "mapbox-token",
+  REPLICATE_API_TOKEN: "replicate-token",
+  PINECONE_API_KEY: "pinecone-token",
+  PINECONE_INDEX_NAME: "face-embeddings",
+  CLOUDFLARE_ACCOUNT_ID: "cloudflare-account",
+  CLOUDFLARE_ACCESS_KEY_ID: "cloudflare-access-key",
+  CLOUDFLARE_SECRET_ACCESS_KEY: "cloudflare-secret-key",
+  CLOUDFLARE_R2_BUCKET: "faces",
 };
 
 describe("signed application sessions", () => {
@@ -35,6 +45,17 @@ describe("signed application sessions", () => {
       verifySessionToken(
         created.token,
         { ...baseConfig, APP_PASSKEY: "replacement-passkey" },
+        2_000,
+      ),
+    ).toBeNull();
+  });
+
+  it("invalidates managed sessions when managed access is disabled", () => {
+    const created = createSessionToken("managed", baseConfig, 1_000);
+    expect(
+      verifySessionToken(
+        created.token,
+        { ...baseConfig, MANAGED_ACCESS_ENABLED: false },
         2_000,
       ),
     ).toBeNull();

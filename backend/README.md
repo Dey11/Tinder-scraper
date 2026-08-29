@@ -16,7 +16,7 @@ pnpm start
 pnpm start:retention
 ```
 
-Copy `.env.example` to `.env` for local development. `APP_SESSION_SECRET` must contain at least 32 characters. Managed interview mode also requires `APP_PASSKEY` and every provider credential. BYOK mode can issue a session without managed credentials, but each search must include a complete user-owned provider set.
+Copy `.env.example` to `.env` for local development. `APP_SESSION_SECRET` must contain at least 32 characters. Managed interview mode also requires `MANAGED_ACCESS_ENABLED=true`, `APP_PASSKEY`, and every provider credential. If the flag is false or any managed value is absent, the API advertises managed mode as unavailable and refuses passkey sessions. BYOK mode can issue a session without managed credentials, but each search must include a complete user-owned provider set.
 
 Set `NODE_ENV=production` on a hosted runtime. That enables Secure cookies and makes the exact `FRONTEND_ORIGIN` check mandatory even when an Origin header is absent.
 

@@ -2,14 +2,15 @@
 
 ## Verdict
 
-The repository is now a hostable candidate for a small private interview demo, but it has not been deployed. The access boundary, same-origin proxy, private object URLs, rate limits, health checks, Compose stack, migrations, scheduled retention, and environment configuration are present.
+The repository is a hostable candidate for a small private interview demo. The access boundary, same-origin proxy, private object URLs, rate limits, health checks, Compose stack, migrations, scheduled retention, and environment configuration are present. It can launch in BYOK-only mode while managed interview access is explicitly disabled.
 
-Do not expose it until the exact provider, subdomain, project, database, and secret targets are selected and the authenticated Tinder contract is verified with the authorized account.
+Do not enable managed interview access until the authenticated Tinder contract is verified with the authorized account. BYOK users are responsible for the provider accounts and authorization they connect.
 
 ## Ready in the repository
 
 - Next.js 16 standalone frontend and Express production scripts;
 - signed, HTTP-only managed and BYOK sessions;
+- an explicit managed-access availability flag and disabled entrance state;
 - passkey rotation invalidation;
 - session-owned job reads and histories;
 - exact origin checks and restrictive CORS;
@@ -22,16 +23,14 @@ Do not expose it until the exact provider, subdomain, project, database, and sec
 - no Tinder like/pass behavior;
 - Prisma migration, liveness/readiness endpoints, graceful shutdown, and Dockerfiles.
 
-## Required before the first deployment
+## Required before managed interview access
 
-1. Name the hosting provider, exact project/application, subdomain, and DNS owner. No production target is authorized by this pull request.
-2. Provision PostgreSQL and run `pnpm exec prisma migrate deploy` as an explicit release step.
-3. Create a private R2 bucket and a 768-dimensional cosine Pinecone index for managed mode.
-4. Set `NODE_ENV=production`, set `FRONTEND_ORIGIN` to the exact HTTPS subdomain, and supply the managed credentials listed in the root README through the host's secret store.
-5. Verify `GET /v2/recs/core` with the authorized Tinder token and capture only a redacted response shape. Then perform one explicitly authorized location test.
-6. Confirm the host's request timeout permits the fast `202` response and that the API process is not suspended while its in-process job runs.
-7. Decide provider lifecycle rules for managed R2 objects and Pinecone vectors.
-8. Run a TLS, cookie, origin, mobile, and desktop smoke test at the final URL.
+1. Supply the authorized Tinder token through the host's secret store.
+2. Verify `GET /v2/recs/core` with that token and capture only a redacted response shape. Then perform one explicitly authorized location test.
+3. Confirm the private R2 bucket and 768-dimensional cosine Pinecone index remain appropriate for managed data.
+4. Set `MANAGED_ACCESS_ENABLED=true` only after the complete provider set is present.
+5. Decide provider lifecycle rules for managed R2 objects and Pinecone vectors.
+6. Run a passkey, cookie, origin, mobile, and desktop smoke test at the final HTTPS URL.
 
 ## Deliberate demo limitations
 

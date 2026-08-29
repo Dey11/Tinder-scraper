@@ -5,7 +5,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 import type { Request, Response } from "express";
-import type { AppConfig } from "../config";
+import { isManagedAccessAvailable, type AppConfig } from "../config";
 
 export const SESSION_COOKIE = "tinder_demo_session";
 
@@ -113,7 +113,8 @@ export function verifySessionToken(
 
     if (
       claims.mode === "managed" &&
-      (!config.APP_PASSKEY ||
+      (!isManagedAccessAvailable(config) ||
+        !config.APP_PASSKEY ||
         claims.passkeyVersion !==
           passkeyVersion(config.APP_PASSKEY, config.APP_SESSION_SECRET))
     ) {

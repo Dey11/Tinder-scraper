@@ -4,6 +4,18 @@ import {
   type ProviderCredentials,
 } from "./types/schema";
 
+const optionalEnvironmentString = (minimumLength = 1) =>
+  z.preprocess(
+    (value) =>
+      typeof value === "string" && value.trim() === "" ? undefined : value,
+    z.string().min(minimumLength).optional(),
+  );
+
+const environmentBoolean = z.union([
+  z.boolean(),
+  z.enum(["true", "false"]).transform((value) => value === "true"),
+]);
+
 const environmentSchema = z.object({
   NODE_ENV: z
     .enum(["development", "test", "production"])
@@ -14,24 +26,21 @@ const environmentSchema = z.object({
   APP_SESSION_SECRET: z
     .string()
     .min(32, "APP_SESSION_SECRET must contain at least 32 characters"),
-  APP_PASSKEY: z.string().min(8).optional(),
+  APP_PASSKEY: optionalEnvironmentString(8),
+  MANAGED_ACCESS_ENABLED: environmentBoolean.default(true),
   SESSION_TTL_HOURS: z.coerce.number().positive().default(8),
   BYOK_RETENTION_HOURS: z.coerce.number().positive().default(24),
-  BYOK_CLEANUP_INTERVAL_MINUTES: z.coerce
-    .number()
-    .int()
-    .positive()
-    .default(60),
+  BYOK_CLEANUP_INTERVAL_MINUTES: z.coerce.number().int().positive().default(60),
   TINDER_CLIENT_VERSION: z.string().min(1).default("7.31.0"),
-  TINDER_AUTH_TOKEN: z.string().min(1).optional(),
-  MAPBOX_ACCESS_TOKEN: z.string().min(1).optional(),
-  REPLICATE_API_TOKEN: z.string().min(1).optional(),
-  PINECONE_API_KEY: z.string().min(1).optional(),
-  PINECONE_INDEX_NAME: z.string().min(1).optional(),
-  CLOUDFLARE_ACCOUNT_ID: z.string().min(1).optional(),
-  CLOUDFLARE_ACCESS_KEY_ID: z.string().min(1).optional(),
-  CLOUDFLARE_SECRET_ACCESS_KEY: z.string().min(1).optional(),
-  CLOUDFLARE_R2_BUCKET: z.string().min(1).optional(),
+  TINDER_AUTH_TOKEN: optionalEnvironmentString(),
+  MAPBOX_ACCESS_TOKEN: optionalEnvironmentString(),
+  REPLICATE_API_TOKEN: optionalEnvironmentString(),
+  PINECONE_API_KEY: optionalEnvironmentString(),
+  PINECONE_INDEX_NAME: optionalEnvironmentString(),
+  CLOUDFLARE_ACCOUNT_ID: optionalEnvironmentString(),
+  CLOUDFLARE_ACCESS_KEY_ID: optionalEnvironmentString(),
+  CLOUDFLARE_SECRET_ACCESS_KEY: optionalEnvironmentString(),
+  CLOUDFLARE_R2_BUCKET: optionalEnvironmentString(),
 });
 
 export type AppConfig = z.infer<typeof environmentSchema>;
@@ -47,11 +56,8 @@ export function getConfig(): AppConfig {
   return cachedConfig;
 }
 
-/** Returns managed provider credentials only when the deployment is fully configured. */
-export function getManagedProviderCredentials(
-  config = getConfig(),
-): ProviderCredentials {
-  return providerCredentialsSchema.parse({
+function managedProviderInput(config: AppConfig) {
+  return {
     tinderAuthToken: config.TINDER_AUTH_TOKEN,
     tinderClientVersion: config.TINDER_CLIENT_VERSION,
     mapboxAccessToken: config.MAPBOX_ACCESS_TOKEN,
@@ -62,5 +68,21 @@ export function getManagedProviderCredentials(
     cloudflareAccessKeyId: config.CLOUDFLARE_ACCESS_KEY_ID,
     cloudflareSecretAccessKey: config.CLOUDFLARE_SECRET_ACCESS_KEY,
     cloudflareBucket: config.CLOUDFLARE_R2_BUCKET,
-  });
+  };
+}
+
+/** Managed access is available only when explicitly enabled and fully configured. */
+export function isManagedAccessAvailable(config = getConfig()): boolean {
+  return (
+    config.MANAGED_ACCESS_ENABLED &&
+    Boolean(config.APP_PASSKEY) &&
+    providerCredentialsSchema.safeParse(managedProviderInput(config)).success
+  );
+}
+
+/** Returns managed provider credentials only when the deployment is fully configured. */
+export function getManagedProviderCredentials(
+  config = getConfig(),
+): ProviderCredentials {
+  return providerCredentialsSchema.parse(managedProviderInput(config));
 }

@@ -3,12 +3,13 @@ import type { ProviderCredentials } from "./provider-credentials";
 export type AccessMode = "managed" | "byok";
 
 export type SessionResponse =
-  | { authenticated: false }
+  | { authenticated: false; managedAccessAvailable: boolean }
   | {
       authenticated: true;
       mode: AccessMode;
       expiresAt: string;
       retentionHours?: number;
+      managedAccessAvailable: boolean;
     };
 
 type ApiErrorBody = { message?: string };
